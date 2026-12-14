@@ -127,3 +127,12 @@ def test_model_examples_compile_or_fail_loading():
     assert m.examples[0][0] == "Rows by year"
     with pytest.raises(ModelError, match="examples"):
         Model.parse(base + "examples:\n  - {question: Bad, metrics: [nope]}\n")
+
+
+def test_big_ids_reach_the_browser_as_text():
+    from decimal import Decimal
+
+    from mirante.warehouse import _plain
+
+    assert _plain(7822336275180605214) == "7822336275180605214"
+    assert _plain(42) == 42 and _plain(Decimal("1.5")) == 1.5 and _plain(True) is True

@@ -16,6 +16,10 @@ dependencies = [
   "google-adk>=2.16.1",
 ]
 
+[project.optional-dependencies]
+# `make adk-eval` only: ADK's evaluation module and its judge
+eval = ["google-adk[eval]>=2.16.1"]
+
 [project.scripts]
 mirante = "mirante.__main__:main"
 

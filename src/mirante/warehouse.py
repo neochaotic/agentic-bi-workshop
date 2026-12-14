@@ -60,7 +60,11 @@ class BigQuery:
 
 
 def _plain(v: Any) -> Any:
-    return float(v) if isinstance(v, decimal.Decimal) else v
+    if isinstance(v, decimal.Decimal):
+        return float(v)
+    if isinstance(v, int) and not isinstance(v, bool) and abs(v) > 2**53:
+        return str(v)  # ids like order_id: JSON and JavaScript would round them
+    return v
 
 
 MEMBERS = {

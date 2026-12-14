@@ -144,7 +144,7 @@ enabled API can answer `403` for a few minutes: if a later task fails with
 | `cloudaicompanion` | Gemini for Google Cloud, which the data agent runs on |
 | `aiplatform` | Gemini on Vertex AI, for the app's agents |
 | `cloudresourcemanager` | the project number, which catalog names use |
-| `datalineage` | records which query built each table (on before Task 9, so the build is recorded) |
+| `datalineage` | records which query built each table; it must be on a few minutes before the build (Task 9), or the build is not recorded |
 
 ### Task 4. Check your roles
 
@@ -507,7 +507,7 @@ Press `Ctrl+C` to stop it.
 > judge model compares each answer with the expected one
 > (`adk/evals/retail_stories.evalset.json`). Change a prompt in
 > `src/mirante/*.md`, run it again, and see whether the agents got better or
-> worse. ⏱ commands: EVAL_TIME
+> worse. ⏱ commands: about 6 min (the first run also installs the evaluation packages)
 >
 > ```bash
 > source ~/mirante.env
