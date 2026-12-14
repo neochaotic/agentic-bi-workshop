@@ -14,7 +14,7 @@ def build_mcp(catalog: Catalog) -> MCPServer:
 
     @server.tool(description="List the metrics and dimensions you can ask query_metrics for.")
     def list_metrics() -> str:
-        return catalog.model.describe()
+        return catalog.describe()
 
     @server.tool(
         description="Compute business metrics, optionally grouped and filtered by dimensions. "
@@ -22,15 +22,17 @@ def build_mcp(catalog: Catalog) -> MCPServer:
     )
     async def query_metrics(
         metrics: list[str],
+        model: str = "",
         dimensions: list[str] | None = None,
         filters: dict[str, list[str]] | None = None,
         order_by: str = "",
         limit: int = 0,
     ) -> QueryResult:
-        """metrics: metric ids. dimensions: ids to group by. filters: dimension id -> allowed values.
+        """model: sales, inventory or nps (default: the model of the first metric). metrics: metric ids. dimensions: ids to group by. filters: dimension id -> allowed values.
         order_by: a requested id, prefix - for descending. limit: max rows (default 100)."""
         return await catalog.query(
             Request(
+                model=model,
                 metrics=metrics,
                 dimensions=dimensions or [],
                 filters=filters or {},

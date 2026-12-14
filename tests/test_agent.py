@@ -28,7 +28,7 @@ def text(t):
 
 async def test_agent_answers_with_the_tools_numbers(catalog):
     llm = Script(
-        call(metrics=["revenue"], dimensions=["category"], filters={"year": ["2025"]}), text("Jeans.")
+        call(metrics=["net_revenue"], dimensions=["category"], filters={"year": ["2026"]}), text("Jeans.")
     )
     ans = await Agent(llm, "fake", catalog).ask("top category?", "dashboard Store sales")
     assert ans.text == "Jeans." and len(ans.queries) == 1

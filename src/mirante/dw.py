@@ -1,0 +1,352 @@
+"""Builds the workshop warehouse in BigQuery and its knowledge layer.
+
+    mirante dw build      create the dataset and generate all tables (SQL in warehouse/sql)
+    mirante dw describe   write table and column descriptions (warehouse/schema.yaml)
+    mirante dw glossary   create the business glossary in Knowledge Catalog and link terms to columns
+    mirante dw agent      create or update the BigQuery data agent (tables, glossary, verified queries)
+    mirante dw all        all of the above, in order
+    mirante dw cost       show how much the dataset stores and what the build billed
+
+Needs GOOGLE_CLOUD_PROJECT and Application Default Credentials. Everything is
+idempotent: run it again and you get the same warehouse.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+import time
+from pathlib import Path
+from string import Template
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+WAREHOUSE = ROOT / "warehouse"
+START, END = "2024-01-01", "2026-11-30"
+AGENT_ID = "retail-workshop"
+USD_PER_TIB = 6.25  # BigQuery on-demand price; the first TiB each month is free
+
+
+def log(msg: str) -> None:
+    print(msg, file=sys.stderr, flush=True)
+
+
+class Settings:
+    def __init__(self) -> None:
+        self.project = os.getenv("GOOGLE_CLOUD_PROJECT", "")
+        if not self.project:
+            raise SystemExit("set GOOGLE_CLOUD_PROJECT to the project that will hold the warehouse")
+        self.dataset = os.getenv("MIRANTE_DATASET", "workshop_dw")
+        self.location = os.getenv("MIRANTE_BQ_LOCATION", "US")
+        self.glossary_location = os.getenv("MIRANTE_GLOSSARY_LOCATION", "global")
+        self.agent_location = os.getenv("MIRANTE_AGENT_LOCATION", "global")
+
+    @property
+    def catalog_location(self) -> str:
+        """Knowledge Catalog names BigQuery entries by the dataset's location in lower case."""
+        return self.location.lower()
+
+
+def schema() -> dict:
+    return yaml.safe_load((WAREHOUSE / "schema.yaml").read_text())
+
+
+def glossary() -> dict:
+    return yaml.safe_load((WAREHOUSE / "glossary.yaml").read_text())
+
+
+# --- build ------------------------------------------------------------------
+
+
+def build(s: Settings) -> None:
+    from google.cloud import bigquery
+
+    client = bigquery.Client(project=s.project, location=s.location)
+    ds = bigquery.Dataset(f"{s.project}.{s.dataset}")
+    ds.location = s.location
+    ds.labels = {"purpose": "workshop"}
+    client.create_dataset(ds, exists_ok=True)
+    log(f"dataset {s.project}.{s.dataset} ({s.location})")
+
+    prelude = (WAREHOUSE / "sql" / "00_prelude.sql").read_text()
+    billed = 0
+    for f in sorted((WAREHOUSE / "sql").glob("[0-9][0-9]_*.sql")):
+        if f.name.startswith("00_"):
+            continue
+        sql = Template(f.read_text()).substitute(dataset=s.dataset, start=START, end=END)
+        t0 = time.monotonic()
+        cfg = bigquery.QueryJobConfig(maximum_bytes_billed=200 * 2**30)
+        job = client.query(prelude + "\n" + sql, job_config=cfg)
+        job.result()
+        billed += job.total_bytes_billed or 0
+        table = re.search(r"TABLE `\$\{dataset\}\.(\w+)`", f.read_text()).group(1)
+        rows = client.get_table(f"{s.project}.{s.dataset}.{table}").num_rows
+        log(
+            f"  {table:<22} {rows:>12,} rows  {time.monotonic() - t0:5.1f}s  {_gib(job.total_bytes_billed)} billed"
+        )
+    log(f"build billed {_gib(billed)} (about US$ {billed / 2**40 * USD_PER_TIB:.2f} on demand)")
+
+
+def _gib(n: int | None) -> str:
+    return f"{(n or 0) / 2**30:.2f} GiB"
+
+
+# --- describe -----------------------------------------------------------------
+
+
+def describe(s: Settings) -> None:
+    """Writes descriptions to BigQuery. Knowledge Catalog picks them up by itself."""
+    from google.cloud import bigquery
+
+    client = bigquery.Client(project=s.project, location=s.location)
+    spec = schema()
+    ds = client.get_dataset(f"{s.project}.{s.dataset}")
+    ds.description = spec["dataset_description"]
+    client.update_dataset(ds, ["description"])
+    for name, t in spec["tables"].items():
+        table = client.get_table(f"{s.project}.{s.dataset}.{name}")
+        missing = [f.name for f in table.schema if f.name not in t["columns"]]
+        if missing:
+            raise SystemExit(f"warehouse/schema.yaml: {name} has no description for {', '.join(missing)}")
+        table.description = t["description"].strip()
+        table.labels = {"layer": "dimension" if name.startswith("dim_") else "fact", "purpose": "workshop"}
+        table.schema = [
+            bigquery.SchemaField(
+                f.name, f.field_type, mode=f.mode, description=t["columns"][f.name], fields=f.fields
+            )
+            for f in table.schema
+        ]
+        client.update_table(table, ["description", "labels", "schema"])
+        log(f"  described {name} ({len(table.schema)} columns)")
+
+
+# --- glossary -----------------------------------------------------------------
+
+
+def _project_number(s: Settings) -> str:
+    from google.cloud import resourcemanager_v3
+
+    return resourcemanager_v3.ProjectsClient().get_project(name=f"projects/{s.project}").name.split("/")[1]
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9-]+", "-", text.lower()).strip("-")[:63]
+
+
+def create_glossary(s: Settings) -> None:
+    from google.api_core.exceptions import AlreadyExists
+    from google.cloud import dataplex_v1 as dp
+
+    spec = glossary()
+    g = spec["glossary"]
+    client = dp.BusinessGlossaryServiceClient()
+    number = _project_number(s)
+    parent = f"projects/{number}/locations/{s.glossary_location}"
+    gname = f"{parent}/glossaries/{g['id']}"
+    try:
+        client.create_glossary(
+            parent=parent,
+            glossary_id=g["id"],
+            glossary=dp.Glossary(display_name=g["display_name"], description=g["description"]),
+        ).result()
+        log(f"  created glossary {g['id']}")
+    except AlreadyExists:
+        log(f"  glossary {g['id']} exists")
+
+    for cid, title in spec["categories"].items():
+        try:
+            client.create_glossary_category(
+                parent=gname,
+                category_id=cid,
+                category=dp.GlossaryCategory(display_name=title, parent=gname),
+            )
+        except AlreadyExists:
+            pass
+
+    for tid, t in spec["terms"].items():
+        description = t["description"]
+        if t.get("synonyms"):
+            description += f" Also called: {', '.join(t['synonyms'])}."
+        term = dp.GlossaryTerm(
+            display_name=t["display_name"],
+            description=description,
+            parent=f"{gname}/categories/{t['category']}",
+        )
+        try:
+            client.create_glossary_term(parent=gname, term_id=tid, term=term)
+        except AlreadyExists:
+            term.name = f"{gname}/terms/{tid}"
+            client.update_glossary_term(
+                term=term, update_mask={"paths": ["display_name", "description", "parent"]}
+            )
+    log(f"  {len(spec['terms'])} terms in {len(spec['categories'])} categories")
+    _link_terms(s, number, gname, spec["terms"])
+
+
+def _link_terms(s: Settings, number: str, gname: str, terms: dict) -> None:
+    """Links each term to its columns with the system 'definition' entry link."""
+    from google.api_core.exceptions import AlreadyExists
+    from google.cloud import dataplex_v1 as dp
+
+    catalog = dp.CatalogServiceClient()
+    group = f"projects/{number}/locations/{s.catalog_location}/entryGroups/@bigquery"
+    ref = dp.EntryLink.EntryReference
+    linked = 0
+    for tid, t in terms.items():
+        term_entry = f"projects/{number}/locations/{s.glossary_location}/entryGroups/@dataplex/entries/{gname}/terms/{tid}"
+        for target in t.get("links", []):
+            table, column = target.split(".")
+            table_entry = f"{group}/entries/bigquery.googleapis.com/projects/{s.project}/datasets/{s.dataset}/tables/{table}"
+            link = dp.EntryLink(
+                entry_link_type="projects/dataplex-types/locations/global/entryLinkTypes/definition",
+                entry_references=[
+                    ref(name=table_entry, path=f"Schema.{column}", type_=ref.Type.SOURCE),
+                    ref(name=term_entry, type_=ref.Type.TARGET),
+                ],
+            )
+            try:
+                catalog.create_entry_link(
+                    parent=group, entry_link_id=_slug(f"{tid}-{table}-{column}"), entry_link=link
+                )
+                linked += 1
+            except AlreadyExists:
+                pass
+    log(f"  linked terms to columns ({linked} new links)")
+
+
+# --- data agent ---------------------------------------------------------------
+
+
+def inline_params(sql: str, params: list[tuple[str, str, list]]) -> str:
+    """Writes the query parameters into the SQL as literals, for a verified query."""
+    for name, typ, values in params:
+        if typ == "INT64":
+            lit = "[" + ", ".join(str(int(v)) for v in values) + "]"
+        else:
+            lit = (
+                "["
+                + ", ".join("'" + str(v).replace("\\", "\\\\").replace("'", "\\'") + "'" for v in values)
+                + "]"
+            )
+        sql = sql.replace(f"@{name}", lit)
+    return sql
+
+
+def verified_queries(catalog) -> list[tuple[str, str]]:
+    """(question, SQL) pairs compiled from the dashboards by the semantic layer, so the
+    data agent and the dashboards compute every metric the same way."""
+    out = []
+    for d in catalog.dashboards.values():
+        defaults = {f.dimension: f.default for f in d.filters if f.default}
+        for c in d.charts:
+            m = catalog.model(c.model)
+            q = m.compile(c.request(defaults, m))
+            when = " in " + ", ".join(v for vs in defaults.values() for v in vs) if defaults else ""
+            out.append((f"{c.title}{when}", inline_params(q.sql, q.params)))
+    return out
+
+
+def agent_instruction(catalog) -> str:
+    metrics = []
+    for m in catalog.models.values():
+        for mid, mt in m.metrics.items():
+            metrics.append(f"- {mt.label} ({mid}): {mt.description or ''} {mt.notes}".strip())
+    return (
+        "You answer business questions about Maré, a fictional omnichannel retailer in Brazil "
+        "(48 stores, a website and an app), with data from January 2024 to November 2026. Amounts are in BRL.\n"
+        "Compute metrics exactly as the verified queries do; these are the official definitions:\n"
+        + "\n".join(metrics)
+        + "\nPhysical stores have store_id >= 100. 2026 has data only until November: compare it with "
+        "January to November of 2025. Answer in the language of the question, briefly, and say which "
+        "metrics, period and filters you used."
+    )
+
+
+def create_agent(s: Settings) -> str:
+    from google.api_core.exceptions import AlreadyExists
+    from google.cloud import geminidataanalytics_v1 as gda
+
+    from .__main__ import build_catalog
+
+    catalog = build_catalog(str(ROOT / "models"), str(ROOT / "dashboards"), source="sample")
+    terms = glossary()["terms"]
+    context = gda.Context(
+        system_instruction=agent_instruction(catalog),
+        datasource_references=gda.DatasourceReferences(
+            bq=gda.BigQueryTableReferences(
+                table_references=[
+                    gda.BigQueryTableReference(project_id=s.project, dataset_id=s.dataset, table_id=t)
+                    for t in schema()["tables"]
+                ]
+            )
+        ),
+        example_queries=[
+            gda.ExampleQuery(natural_language_question=q, sql_query=sql)
+            for q, sql in verified_queries(catalog)
+        ],
+        glossary_terms=[
+            gda.GlossaryTerm(
+                display_name=t["display_name"], description=t["description"], labels=t.get("synonyms", [])
+            )
+            for t in terms.values()
+        ],
+        options=gda.ConversationOptions(
+            datasource=gda.DatasourceOptions(big_query_max_billed_bytes=5 * 2**30),
+        ),
+    )
+    agent = gda.DataAgent(
+        display_name="Maré retail analyst",
+        description="Answers questions about the Maré retail workshop warehouse.",
+        labels={"purpose": "workshop"},
+        data_analytics_agent=gda.DataAnalyticsAgent(published_context=context, staging_context=context),
+    )
+    client = gda.DataAgentServiceClient()
+    parent = f"projects/{s.project}/locations/{s.agent_location}"
+    name = f"{parent}/dataAgents/{AGENT_ID}"
+    try:
+        client.create_data_agent(parent=parent, data_agent_id=AGENT_ID, data_agent=agent).result()
+        log(f"  created data agent {name}")
+    except AlreadyExists:
+        agent.name = name
+        client.update_data_agent(
+            data_agent=agent,
+            update_mask={"paths": ["display_name", "description", "labels", "data_analytics_agent"]},
+        ).result()
+        log(f"  updated data agent {name}")
+    log(f"  {len(context.example_queries)} verified queries, {len(context.glossary_terms)} glossary terms")
+    log(f"  use it in the app: export MIRANTE_DATA_AGENT={name}")
+    return name
+
+
+# --- cost ---------------------------------------------------------------------
+
+
+def cost(s: Settings) -> None:
+    from google.cloud import bigquery
+
+    client = bigquery.Client(project=s.project, location=s.location)
+    total = 0
+    for t in client.list_tables(f"{s.project}.{s.dataset}"):
+        table = client.get_table(t)
+        total += table.num_bytes or 0
+        log(f"  {table.table_id:<22} {table.num_rows or 0:>12,} rows  {_gib(table.num_bytes)}")
+    # Active logical storage is about US$0.02 per GiB per month (first 10 GiB free).
+    log(f"stored {_gib(total)}, about US$ {total / 2**30 * 0.02:.2f} per month")
+
+
+def main(args: list[str]) -> None:
+    steps = {
+        "build": build,
+        "describe": describe,
+        "glossary": create_glossary,
+        "agent": create_agent,
+        "cost": cost,
+    }
+    if not args or args[0] not in [*steps, "all"]:
+        raise SystemExit(__doc__)
+    s = Settings()
+    for step in ["build", "describe", "glossary", "agent", "cost"] if args[0] == "all" else [args[0]]:
+        log(f"== {step}")
+        steps[step](s)

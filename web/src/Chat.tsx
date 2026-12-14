@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
-import { api, type Answer, type Chart, type Filters, type Info, type Turn } from "./api";
+import { api, type Answer, type Chart, type Engine, type Filters, type Info, type Turn } from "./api";
 
-interface Message { role: "user" | "model"; text: string; answer?: Answer; error?: boolean }
+interface Message { role: "user" | "model"; text: string; answer?: Answer; error?: boolean; engine: Engine }
 
 interface Props {
   info: Info;
+  questions: string[];
   dashboard: string;
   filters: Filters;
   chart: Chart | null;
@@ -12,22 +13,26 @@ interface Props {
 }
 
 /** The agent panel. The conversation lives only in the browser. */
-export function Chat({ info, dashboard, filters, chart, onClearChart }: Props) {
+export function Chat({ info, questions, dashboard, filters, chart, onClearChart }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [engine, setEngine] = useState<Engine>(info.agent || !info.data_agent ? "semantic" : "bigquery");
+  const enabled = engine === "semantic" ? info.agent : info.data_agent;
 
   async function ask(question: string) {
     if (!question.trim() || busy) return;
-    const history: Turn[] = messages.filter((m) => !m.error).map((m) => ({ role: m.role, text: m.text }));
-    setMessages((ms) => [...ms, { role: "user", text: question }]);
+    const history: Turn[] = messages
+      .filter((m) => !m.error && m.engine === engine)
+      .map((m) => ({ role: m.role, text: m.text }));
+    setMessages((ms) => [...ms, { role: "user", text: question, engine }]);
     setText("");
     setBusy(true);
     try {
-      const answer = await api.ask({ question, history, dashboard, chart: chart?.id, filters });
-      setMessages((ms) => [...ms, { role: "model", text: answer.text, answer }]);
+      const answer = await api.ask({ question, history, dashboard, chart: chart?.id, filters, engine });
+      setMessages((ms) => [...ms, { role: "model", text: answer.text, answer, engine }]);
     } catch (e) {
-      setMessages((ms) => [...ms, { role: "model", text: (e as Error).message, error: true }]);
+      setMessages((ms) => [...ms, { role: "model", text: (e as Error).message, error: true, engine }]);
     } finally {
       setBusy(false);
     }
@@ -37,7 +42,7 @@ export function Chat({ info, dashboard, filters, chart, onClearChart }: Props) {
     e.preventDefault();
     void ask(text);
   };
-  const suggestions = chart?.ask?.length ? chart.ask : ["Which country has the highest average order value?", "Which month sold the least?"];
+  const suggestions = chart?.ask?.length ? chart.ask : questions.slice(0, 3);
 
   return (
     <aside className="chat" aria-label="Ask the data">
@@ -46,8 +51,14 @@ export function Chat({ info, dashboard, filters, chart, onClearChart }: Props) {
           <h2>Ask the data</h2>
           <p className="muted small">The agent uses the same metrics as the dashboard</p>
         </div>
-        <span className={info.agent ? "dot on" : "dot"} title={info.agent ? info.agent_model : "agent off"} />
+        <span className={enabled ? "dot on" : "dot"} title={enabled ? (engine === "semantic" ? info.agent_model : "BigQuery data agent") : "agent off"} />
       </header>
+      <div className="engines" role="radiogroup" aria-label="Who answers">
+        <button role="radio" aria-checked={engine === "semantic"} className={engine === "semantic" ? "seg on" : "seg"}
+          onClick={() => setEngine("semantic")}>Semantic agent</button>
+        <button role="radio" aria-checked={engine === "bigquery"} className={engine === "bigquery" ? "seg on" : "seg"}
+          onClick={() => setEngine("bigquery")}>BigQuery data agent</button>
+      </div>
       {chart && (
         <p className="context">
           About: <strong>{chart.title}</strong>{" "}
@@ -55,13 +66,16 @@ export function Chat({ info, dashboard, filters, chart, onClearChart }: Props) {
         </p>
       )}
       <div className="messages" aria-live="polite">
-        {!info.agent && (
+        {!enabled && (
           <p className="muted small">
-            The agent is off. Set <code>MIRANTE_AGENT_MODEL</code> and a Gemini key (see the workshop guide), then restart.
+            {engine === "semantic"
+              ? <>This agent is off. Set <code>MIRANTE_AGENT_MODEL</code> and a Gemini key, then restart.</>
+              : <>The data agent is off. Run <code>mirante dw agent</code> and set <code>MIRANTE_DATA_AGENT</code>, then restart.</>}
           </p>
         )}
         {messages.map((m, i) => (
           <div key={i} className={`bubble ${m.role}${m.error ? " error" : ""}`}>
+            {m.role === "model" && <span className="who">{m.engine === "semantic" ? "Semantic agent" : "BigQuery data agent"}</span>}
             <p>{m.text}</p>
             {m.answer && m.answer.queries.length > 0 && <Provenance answer={m.answer} />}
           </div>
@@ -70,13 +84,13 @@ export function Chat({ info, dashboard, filters, chart, onClearChart }: Props) {
       </div>
       <div className="suggestions">
         {suggestions.map((s) => (
-          <button key={s} className="chip" onClick={() => void ask(s)} disabled={busy || !info.agent}>{s}</button>
+          <button key={s} className="chip" onClick={() => void ask(s)} disabled={busy || !enabled}>{s}</button>
         ))}
       </div>
       <form className="ask" onSubmit={submit}>
         <label htmlFor="question" className="sr-only">Your question</label>
-        <input id="question" value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask about sales…" disabled={!info.agent} maxLength={2000} />
-        <button className="accent" disabled={busy || !info.agent}>Send</button>
+        <input id="question" value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask about the business…" disabled={!enabled} maxLength={2000} />
+        <button className="accent" disabled={busy || !enabled}>Send</button>
       </form>
     </aside>
   );
@@ -84,7 +98,7 @@ export function Chat({ info, dashboard, filters, chart, onClearChart }: Props) {
 
 /** Shows which metrics the answer used, and the exact SQL it ran. */
 function Provenance({ answer }: { answer: Answer }) {
-  const ids = [...new Set(answer.queries.flatMap((q) => q.columns))];
+  const ids = [...new Set(answer.queries.flatMap((q) => (q.model === "bigquery-data-agent" ? [] : q.columns)))];
   return (
     <div className="provenance">
       <span className="tags">

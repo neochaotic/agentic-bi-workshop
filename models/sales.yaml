@@ -1,76 +1,108 @@
-# The semantic model for the workshop: an online clothing store.
-# Data: the public BigQuery dataset bigquery-public-data.thelook_ecommerce
-# (synthetic data published by Google; free to query within the free tier).
-#
-# Every number in the dashboards and in the agent's answers comes from the
-# SQL expressions below. Change a metric here and both change together.
+# Sales of the Maré retail warehouse (warehouse/sql). Every number the
+# dashboards and the agents show comes from the SQL expressions below.
+# {dataset} is replaced by MIRANTE_DATASET (default workshop_dw).
 name: sales
-description: Online store sales (order items, products and customers).
+description: >-
+  Order lines of an omnichannel retailer (48 stores, website and app), Jan 2024 to Nov 2026, in BRL.
+  Includes discounts, cost and returns.
 
-# FROM clause shared by every query. Aliases: oi = order item, p = product, u = customer.
 source: |
-  `bigquery-public-data.thelook_ecommerce.order_items` AS oi
-  JOIN `bigquery-public-data.thelook_ecommerce.products` AS p ON p.id = oi.product_id
-  JOIN `bigquery-public-data.thelook_ecommerce.users` AS u ON u.id = oi.user_id
+  `{dataset}.fct_sales` AS s
+  JOIN `{dataset}.dim_date` AS d ON d.date_key = s.date_key
+  JOIN `{dataset}.dim_store` AS st ON st.store_id = s.store_id
+  JOIN `{dataset}.dim_product` AS p ON p.product_id = s.product_id
+  LEFT JOIN `{dataset}.dim_customer` AS c ON c.customer_id = s.customer_id
+  LEFT JOIN `{dataset}.dim_promotion` AS pr ON pr.promotion_id = s.promotion_id
 
-# Applied to every query.
-where: oi.status != 'Cancelled'
+questions:
+  - How is net revenue this year compared with last year?
+  - Which channel grows the fastest?
+  - Which category has the lowest gross margin, and why?
+  - Did the Home Mega Sale pay off?
+  - Which categories are returned the most online?
+  - How much did Black Friday sell compared with last year?
 
 dimensions:
-  year:
-    label: Year
-    sql: EXTRACT(YEAR FROM oi.created_at)
-    type: int
-  month:
-    label: Month
-    description: Calendar month, formatted YYYY-MM.
-    sql: FORMAT_TIMESTAMP('%Y-%m', oi.created_at)
-  category:
-    label: Category
-    sql: p.category
-  department:
-    label: Department
-    description: Men or Women.
-    sql: p.department
-  brand:
-    label: Brand
-    sql: p.brand
-  country:
-    label: Country
-    description: Customer's country.
-    sql: u.country
-  traffic_source:
-    label: Traffic source
-    description: Where the customer came from (Search, Organic, Facebook, Email, Display).
-    sql: u.traffic_source
+  year: {label: Year, sql: d.year, type: int}
+  quarter: {label: Quarter, sql: "FORMAT('%d-Q%d', d.year, d.quarter)", description: Year and quarter, e.g. 2026-Q3.}
+  month: {label: Month, sql: d.year_month, description: Calendar month as YYYY-MM.}
+  season_event: {label: Season event, sql: "IFNULL(d.season_event, 'Regular day')", synonyms: [data comemorativa]}
+  channel: {label: Channel, sql: st.channel, description: Store, Website or App., synonyms: [canal]}
+  store: {label: Store, sql: st.store_name, synonyms: [loja]}
+  region: {label: Store region, sql: st.region, description: Region of the store; Online for the website and app.}
+  state: {label: Store state, sql: st.state}
+  category: {label: Category, sql: p.category, synonyms: [categoria, departamento]}
+  subcategory: {label: Subcategory, sql: p.subcategory}
+  brand: {label: Brand, sql: p.brand, synonyms: [marca]}
+  product: {label: Product, sql: p.product_name}
+  customer_region: {label: Customer region, sql: "IFNULL(c.region, 'Anonymous')", description: Home region of the customer.}
+  loyalty_tier: {label: Loyalty tier, sql: "IFNULL(c.loyalty_tier, 'Anonymous')"}
+  age_band: {label: Age band, sql: "IFNULL(c.age_band, 'Anonymous')"}
+  promotion: {label: Promotion, sql: "IFNULL(pr.promotion_name, 'No promotion')", synonyms: [promoção, campanha]}
+  payment_method: {label: Payment method, sql: s.payment_method}
 
 metrics:
-  revenue:
-    label: Revenue
-    description: Sale price of items that were not returned, in US dollars.
-    sql: ROUND(SUM(IF(oi.status != 'Returned', oi.sale_price, 0)), 2)
+  net_revenue:
+    label: Net revenue
+    description: Amount charged after discounts, before returns.
+    sql: ROUND(SUM(s.net_amount), 2)
     format: currency
+    synonyms: [revenue, sales, receita, faturamento, vendas]
+  gross_amount:
+    label: Gross sales
+    description: Units times list price, before discounts.
+    sql: ROUND(SUM(s.gross_amount), 2)
+    format: currency
+  discount_amount:
+    label: Discounts
+    sql: ROUND(SUM(s.discount_amount), 2)
+    format: currency
+  discount_rate:
+    label: Discount rate
+    description: Discounts divided by gross sales.
+    sql: ROUND(SAFE_DIVIDE(SUM(s.discount_amount), SUM(s.gross_amount)), 4)
+    format: percent
+  gross_margin:
+    label: Gross margin
+    description: Net revenue minus cost of goods sold.
+    sql: ROUND(SUM(s.net_amount - s.cost_amount), 2)
+    format: currency
+    synonyms: [margem, lucro bruto]
+  gross_margin_pct:
+    label: Gross margin %
+    description: Gross margin divided by net revenue.
+    sql: ROUND(SAFE_DIVIDE(SUM(s.net_amount - s.cost_amount), SUM(s.net_amount)), 4)
+    format: percent
+    notes: Negative when a promotion sells below cost.
   orders:
     label: Orders
-    description: Distinct orders.
-    sql: COUNT(DISTINCT oi.order_id)
-    format: number
-  items_sold:
-    label: Items sold
-    sql: COUNTIF(oi.status != 'Returned')
-    format: number
-  avg_order_value:
-    label: Average order value
-    description: Revenue divided by orders.
-    sql: ROUND(SAFE_DIVIDE(SUM(IF(oi.status != 'Returned', oi.sale_price, 0)), COUNT(DISTINCT oi.order_id)), 2)
+    sql: COUNT(DISTINCT s.order_id)
+    synonyms: [pedidos]
+  units:
+    label: Units sold
+    sql: SUM(s.quantity)
+    synonyms: [unidades, peças]
+  average_ticket:
+    label: Average ticket
+    description: Net revenue divided by orders.
+    sql: ROUND(SAFE_DIVIDE(SUM(s.net_amount), COUNT(DISTINCT s.order_id)), 2)
     format: currency
+    synonyms: [ticket médio, average order value, AOV]
+  units_per_order:
+    label: Units per order
+    sql: ROUND(SAFE_DIVIDE(SUM(s.quantity), COUNT(DISTINCT s.order_id)), 2)
   return_rate:
     label: Return rate
-    description: Share of items that were returned.
-    sql: ROUND(SAFE_DIVIDE(COUNTIF(oi.status = 'Returned'), COUNT(*)), 4)
+    description: Units returned divided by units sold.
+    sql: ROUND(SAFE_DIVIDE(SUM(s.returned_quantity), SUM(s.quantity)), 4)
     format: percent
+    synonyms: [devolução, taxa de devolução]
+  refunds:
+    label: Refunds
+    sql: ROUND(SUM(s.refund_amount), 2)
+    format: currency
   customers:
     label: Customers
-    description: Distinct customers who bought something.
-    sql: COUNT(DISTINCT oi.user_id)
-    format: number
+    description: Distinct identified customers. Anonymous store purchases are not counted.
+    sql: COUNT(DISTINCT s.customer_id)
+    synonyms: [clientes]

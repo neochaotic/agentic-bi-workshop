@@ -94,6 +94,7 @@ class Agent:
         return types.FunctionDeclaration(
             name="query_metrics",
             description="Compute business metrics, optionally grouped and filtered by dimensions. "
-            "Returns columns and rows.\n\n" + self.catalog.model.describe(),
+            "Pick the model that owns the metrics; one call uses one model. Returns columns and rows.\n\n"
+            + self.catalog.describe(),
             parameters_json_schema=Request.model_json_schema(),
         )

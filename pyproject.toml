@@ -10,6 +10,9 @@ dependencies = [
   "google-cloud-bigquery",
   "google-genai",
   "mcp",
+  "google-cloud-dataplex>=2.22.0",
+  "google-cloud-geminidataanalytics>=0.13.7",
+  "google-cloud-resource-manager>=1.19.0",
 ]
 
 [project.scripts]

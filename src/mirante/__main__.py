@@ -3,11 +3,14 @@
     mirante            serve the web app, the API and MCP on :8080
     mirante mcp        serve MCP over stdio (desktop assistants, Gemini CLI, IDEs)
     mirante sql        print the SQL of every chart, without running it
+    mirante dw ...     build the warehouse, its descriptions, glossary and data agent (see dw.py)
 
 Environment:
     MIRANTE_SOURCE        "bigquery" (default) or "sample" (made-up numbers, no cloud)
     GOOGLE_CLOUD_PROJECT  the project that pays for BigQuery queries
+    MIRANTE_DATASET       BigQuery dataset of the warehouse (default workshop_dw)
     MIRANTE_AGENT_MODEL   Gemini model id; the agent is off when empty
+    MIRANTE_DATA_AGENT    projects/P/locations/global/dataAgents/ID, printed by `mirante dw agent`
     GEMINI_API_KEY        or GOOGLE_GENAI_USE_VERTEXAI=true + GOOGLE_CLOUD_LOCATION
 """
 
@@ -17,15 +20,14 @@ import argparse
 import os
 import sys
 
-from .catalog import Catalog
+from .catalog import Catalog, load_models
 from .dashboard import load_dir
-from .semantic import Model
 from .warehouse import BigQuery, Sample
 
 
-def build_catalog(model_path: str, dash_dir: str, source: str | None = None) -> Catalog:
-    model = Model.load(model_path)
-    dashboards = load_dir(dash_dir, {model.name: model})
+def build_catalog(models_dir: str, dash_dir: str, source: str | None = None) -> Catalog:
+    models = load_models(models_dir, os.getenv("MIRANTE_DATASET", "workshop_dw"))
+    dashboards = load_dir(dash_dir, models)
     match source or os.getenv("MIRANTE_SOURCE", "bigquery"):
         case "sample":
             runner = Sample()
@@ -33,28 +35,35 @@ def build_catalog(model_path: str, dash_dir: str, source: str | None = None) -> 
             runner = BigQuery(os.getenv("GOOGLE_CLOUD_PROJECT", ""))
         case other:
             raise SystemExit(f"MIRANTE_SOURCE must be bigquery or sample, got {other!r}")
-    return Catalog(model=model, runner=runner, dashboards=dashboards)
+    return Catalog(models=models, runner=runner, dashboards=dashboards)
 
 
 def main() -> None:
     p = argparse.ArgumentParser(prog="mirante")
-    p.add_argument("command", nargs="?", default="serve", choices=["serve", "mcp", "sql"])
-    p.add_argument("--model", default="models/sales.yaml")
+    p.add_argument("command", nargs="?", default="serve", choices=["serve", "mcp", "sql", "dw"])
+    p.add_argument("--models", default="models")
     p.add_argument("--dashboards", default="dashboards")
     p.add_argument("--web", default="web/dist", help="built web app; empty for API only")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=int(os.getenv("PORT", "8080")))
-    a = p.parse_args()
+    a, rest = p.parse_known_args()
+
+    if a.command == "dw":
+        from . import dw
+
+        dw.main(rest)
+        return
 
     if a.command == "sql":
-        cat = build_catalog(a.model, a.dashboards, source="sample")
+        cat = build_catalog(a.models, a.dashboards, source="sample")
         for d in cat.dashboards.values():
             defaults = {f.dimension: f.default for f in d.filters if f.default}
             for c in d.charts:
-                print(f"-- {d.id} / {c.id}\n{cat.model.compile(c.request(defaults)).sql};\n")
+                m = cat.model(c.model)
+                print(f"-- {d.id} / {c.id}\n{m.compile(c.request(defaults, m)).sql};\n")
         return
 
-    cat = build_catalog(a.model, a.dashboards)
+    cat = build_catalog(a.models, a.dashboards)
     if a.command == "mcp":
         from .mcp_server import build_mcp
 

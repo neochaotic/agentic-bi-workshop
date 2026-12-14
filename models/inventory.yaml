@@ -1,0 +1,40 @@
+# Weekly stock of the top sellers in the physical stores.
+name: inventory
+description: Weekly stock position of the 210 top-selling products in each physical store.
+
+source: |
+  `{dataset}.fct_inventory_weekly` AS i
+  JOIN `{dataset}.dim_store` AS st ON st.store_id = i.store_id
+  JOIN `{dataset}.dim_product` AS p ON p.product_id = i.product_id
+
+questions:
+  - Which stores have the most stockouts this year?
+  - Did stockouts in Electronics change after June 2026?
+
+dimensions:
+  year: {label: Year, sql: EXTRACT(YEAR FROM i.week_start), type: int}
+  month: {label: Month, sql: "FORMAT_DATE('%Y-%m', i.week_start)", description: Month of the week's Monday.}
+  week: {label: Week, sql: "CAST(i.week_start AS STRING)", description: Monday of the week.}
+  store: {label: Store, sql: st.store_name, synonyms: [loja]}
+  region: {label: Store region, sql: st.region}
+  state: {label: Store state, sql: st.state}
+  category: {label: Category, sql: p.category}
+  product: {label: Product, sql: p.product_name}
+
+metrics:
+  stockout_rate:
+    label: Stockout rate
+    description: Share of product-days out of stock.
+    sql: ROUND(SAFE_DIVIDE(SUM(i.stockout_days), 7 * COUNT(*)), 4)
+    format: percent
+    synonyms: [ruptura, taxa de ruptura, out of stock]
+  stockout_days:
+    label: Stockout days
+    sql: SUM(i.stockout_days)
+  on_hand_units:
+    label: Units on hand
+    description: Average units in stock at the end of the week.
+    sql: ROUND(AVG(i.on_hand_units), 1)
+  units_sold_tracked:
+    label: Units sold (tracked products)
+    sql: SUM(i.units_sold)

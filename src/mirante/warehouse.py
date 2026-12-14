@@ -59,44 +59,29 @@ def _plain(v: Any) -> Any:
 
 
 MEMBERS = {
-    "year": ["2023", "2024", "2025"],
-    "month": [f"{m:02d}" for m in range(1, 13)],
-    "category": [
-        "Outerwear & Coats",
-        "Jeans",
-        "Sweaters",
-        "Suits & Sport Coats",
-        "Swim",
-        "Fashion Hoodies & Sweatshirts",
-        "Sleep & Lounge",
-        "Accessories",
-        "Tops & Tees",
-        "Active",
+    "year": ["2024", "2025", "2026"],
+    "quarter": [f"2026-Q{q}" for q in range(1, 5)],
+    "season_event": ["Regular day", "Black Friday", "Christmas", "Mother's Day", "Back to School"],
+    "channel": ["Store", "Website", "App"],
+    "store": [
+        "Maré São Paulo Center",
+        "Maré Rio de Janeiro Center",
+        "Maré Recife Center",
+        "Maré Curitiba Mall",
+        "Maré Salvador Center",
+        "Maré Porto Alegre Mall",
+        "Maré Brasília Center",
+        "Maré Online",
+        "Maré App",
     ],
-    "department": ["Women", "Men"],
-    "brand": [
-        "Calvin Klein",
-        "Carhartt",
-        "Columbia",
-        "Diesel",
-        "Levi's",
-        "Nike",
-        "Quiksilver",
-        "Tommy Hilfiger",
-    ],
-    "country": [
-        "China",
-        "United States",
-        "Brasil",
-        "South Korea",
-        "France",
-        "United Kingdom",
-        "Germany",
-        "Spain",
-        "Japan",
-        "Australia",
-    ],
-    "traffic_source": ["Search", "Organic", "Facebook", "Email", "Display"],
+    "region": ["Southeast", "South", "Northeast", "Center-West", "North", "Online"],
+    "customer_region": ["Southeast", "South", "Northeast", "Center-West", "North", "Anonymous"],
+    "state": ["SP", "RJ", "MG", "PR", "RS", "BA", "PE", "DF"],
+    "category": ["Electronics", "Home", "Fashion", "Beauty", "Sports", "Toys"],
+    "loyalty_tier": ["Basic", "Silver", "Gold", "Platinum"],
+    "age_band": ["18-24", "25-34", "35-44", "45-59", "60+"],
+    "payment_method": ["Credit card", "Pix", "Debit card", "Gift card"],
+    "topic": ["Delivery", "Returns", "Price", "Product availability", "Store service"],
 }
 
 
@@ -110,14 +95,19 @@ class Sample:
     name = "sample"
 
     async def run(self, q: Query) -> Result:
-        dims = [c for c in q.columns if c in MEMBERS]
-        mets = [c for c in q.columns if c not in MEMBERS]
+        dims = q.dimensions
+        mets = q.columns[len(dims) :]
         filters = {name.removeprefix("f_"): [str(v) for v in values] for name, _, values in q.params}
         year = filters["year"][0] if len(filters.get("year", [])) == 1 else "2025"
 
         lists = []
         for d in dims:
-            ms = [f"{year}-{m}" for m in MEMBERS["month"]] if d == "month" else MEMBERS[d]
+            if d == "month":
+                ms = [f"{year}-{m:02d}" for m in range(1, 13 if year != "2026" else 12)]
+            elif d == "week":
+                ms = [f"{year}-{m:02d}-01" for m in range(1, 12)]
+            else:
+                ms = MEMBERS.get(d, [f"{d} {i}" for i in "ABCDEF"])
             if d in filters:
                 ms = [m for m in ms if m in filters[d]]
             lists.append(ms)
@@ -125,8 +115,8 @@ class Sample:
         res = Result(columns=q.columns)
         for combo in itertools.product(*lists):
             scale = 1.0
-            for d in dims:
-                scale /= len(MEMBERS[d])
+            for ms in lists:
+                scale /= max(len(ms), 1)
             key = "|".join(combo) + salt
             orders = round(120_000 * scale * (0.6 + _noise(key, "o")))
             row: list[Any] = [int(v) if d == "year" else v for d, v in zip(dims, combo)]
@@ -140,17 +130,27 @@ class Sample:
 
 
 def _metric(m: str, orders: float, key: str) -> Any:
-    aov = 85 + 40 * _noise(key, "a")
-    match m:
-        case "orders":
-            return int(orders)
-        case "customers":
-            return int(orders * 0.83)
-        case "items_sold":
-            return int(orders * 1.45)
-        case "avg_order_value":
-            return round(aov, 2)
-        case "return_rate":
-            return round(0.08 + 0.05 * _noise(key, "r"), 4)
-        case _:  # revenue and any metric added in the workshop
-            return round(orders * aov, 2)
+    """A plausible value for any metric, guessed from its id."""
+    ticket = 180 + 90 * _noise(key, "a")
+    n = _noise(key, m)
+    if m == "nps":
+        return round(35 + 30 * n, 1)
+    if m == "average_score":
+        return round(7.5 + n, 2)
+    if m.endswith(("_rate", "_pct", "_share")):
+        return round(
+            {"gross_margin_pct": 0.3, "return_rate": 0.05, "stockout_rate": 0.03}.get(m, 0.1) * (0.6 + n), 4
+        )
+    if m in ("orders", "responses", "customers"):
+        return int(orders * (0.05 if m == "responses" else 1))
+    if m.startswith("units") or m.endswith("_days"):
+        return int(orders * 2.1 * (0.8 + 0.4 * n))
+    if m == "average_ticket":
+        return round(ticket, 2)
+    if m == "units_per_order":
+        return round(1.8 + 0.6 * n, 2)
+    if m == "on_hand_units":
+        return round(10 + 20 * n, 1)
+    # money: revenue, margin, discounts, refunds...
+    share = {"gross_margin": 0.3, "discount_amount": 0.08, "refunds": 0.04, "gross_amount": 1.1}.get(m, 1.0)
+    return round(orders * ticket * share, 2)

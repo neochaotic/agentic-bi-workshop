@@ -79,4 +79,4 @@ def test_parse_rejects_bad_models(text):
 
 
 def test_public_model_has_no_sql(catalog):
-    assert "sql" not in str(catalog.model.public())
+    assert "sql" not in str(catalog.public())

@@ -7,6 +7,7 @@ import json
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi import Request as HTTPRequest
@@ -29,6 +30,7 @@ class ChartBody(BaseModel):
 
 class AskBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    engine: Literal["semantic", "bigquery"] = "semantic"
     question: str = Field(max_length=2000)
     history: list[Turn] = Field(default_factory=list, max_length=20)
     dashboard: str = ""
@@ -36,7 +38,9 @@ class AskBody(BaseModel):
     filters: dict[str, list[str]] = Field(default_factory=dict)
 
 
-def create_app(catalog: Catalog, agent: Agent | None = None, web_dir: str | None = "web/dist") -> FastAPI:
+def create_app(
+    catalog: Catalog, agent: Agent | None = None, web_dir: str | None = "web/dist", data_agent: Any = None
+) -> FastAPI:
     mcp_app = build_mcp(catalog).streamable_http_app(streamable_http_path="/", stateless_http=True)
 
     @asynccontextmanager
@@ -66,11 +70,12 @@ def create_app(catalog: Catalog, agent: Agent | None = None, web_dir: str | None
             "source": catalog.runner.name,
             "agent": agent is not None,
             "agent_model": agent.model if agent else "",
+            "data_agent": data_agent is not None,
         }
 
     @app.get("/api/model")
     def model():
-        return catalog.model.public()
+        return catalog.public()
 
     @app.get("/api/dashboards")
     def list_dashboards():
@@ -88,7 +93,11 @@ def create_app(catalog: Catalog, agent: Agent | None = None, web_dir: str | None
         if c is None:
             raise HTTPException(404, "no such chart")
         try:
-            return await catalog.query(c.request(body.filters))
+            if unknown := [
+                k for k in body.filters if not any(k in m.dimensions for m in catalog.models.values())
+            ]:
+                raise RequestError(f"unknown filter dimension(s): {', '.join(unknown)}")
+            return await catalog.query(c.request(body.filters, catalog.model(c.model)))
         except RequestError:
             raise
         except Exception as e:  # noqa: BLE001 - the warehouse failed
@@ -97,22 +106,26 @@ def create_app(catalog: Catalog, agent: Agent | None = None, web_dir: str | None
 
     @app.get("/api/dimensions/{dim}/values")
     async def dimension_values(dim: str):
-        m = catalog.model
-        if dim not in m.dimensions:
+        m = next((m for m in catalog.models.values() if dim in m.dimensions), None)
+        if m is None:
             raise HTTPException(404, "no such dimension")
         res = await catalog.query(
-            Request(metrics=[min(m.metrics)], dimensions=[dim], order_by=dim, limit=200)
+            Request(model=m.name, metrics=[next(iter(m.metrics))], dimensions=[dim], order_by=dim, limit=200)
         )
         return [row[0] for row in res.rows]
 
     @app.post("/api/ask")
     async def ask(body: AskBody) -> Answer:
-        if agent is None:
-            raise HTTPException(
-                503, "the agent is off: set GEMINI_API_KEY and MIRANTE_AGENT_MODEL, then restart"
+        engine = data_agent if body.engine == "bigquery" else agent
+        if engine is None:
+            hint = (
+                "MIRANTE_DATA_AGENT"
+                if body.engine == "bigquery"
+                else "GEMINI_API_KEY and MIRANTE_AGENT_MODEL"
             )
+            raise HTTPException(503, f"this agent is off: set {hint}, then restart")
         try:
-            return await agent.ask(body.question, screen_context(catalog, body), body.history)
+            return await engine.ask(body.question, screen_context(catalog, body), body.history)
         except Exception as e:  # noqa: BLE001 - report any model failure to the screen
             log.warning("agent failed: %s", e)
             raise HTTPException(502, str(e)) from None
@@ -145,6 +158,6 @@ def screen_context(catalog: Catalog, b: AskBody) -> str:
     if b.chart and (c := d.chart(b.chart)):
         parts.append(f"chart {c.title} (metrics {', '.join(c.metrics)}; by {', '.join(c.dimensions)})")
     for k in sorted(b.filters):
-        if k in catalog.model.dimensions and b.filters[k]:
+        if any(k in m.dimensions for m in catalog.models.values()) and b.filters[k]:
             parts.append(f"filter {k} = {json.dumps(b.filters[k])}")
     return "; ".join(parts)

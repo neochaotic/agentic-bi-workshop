@@ -52,11 +52,11 @@ export function App() {
           <div className="grid">
             {dash.charts.map((c) => (
               <ChartCard key={c.id} dashboard={dash.id} chart={c} model={model} filters={filters}
-                onAsk={info.agent ? setAskChart : undefined} />
+                onAsk={info.agent || info.data_agent ? setAskChart : undefined} />
             ))}
           </div>
         </main>
-        <Chat info={info} dashboard={dash.id} filters={filters} chart={askChart} onClearChart={() => setAskChart(null)} />
+        <Chat info={info} questions={model.questions} dashboard={dash.id} filters={filters} chart={askChart} onClearChart={() => setAskChart(null)} />
       </div>
     </>
   );

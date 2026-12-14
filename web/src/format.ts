@@ -1,7 +1,7 @@
 import type { Metric } from "./api";
 
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
-const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
 
 /** Formats a metric value for people. */
@@ -18,5 +18,5 @@ const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFra
 /** Short form for chart axes: $1.2M, 35K, 8%. */
 export function formatAxis(value: number, format: Metric["format"] | undefined): string {
   if (format === "percent") return percent.format(value);
-  return (format === "currency" ? "$" : "") + compact.format(value);
+  return (format === "currency" ? "R$" : "") + compact.format(value);
 }

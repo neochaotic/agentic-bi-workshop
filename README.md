@@ -4,8 +4,15 @@ A small, hackable **agentic BI** app for a hands-on workshop. Dashboards are
 YAML, metrics are YAML, and an AI agent answers questions using the very same
 metric definitions, so the number in the chat is the number in the chart.
 
+The data is a generated retail warehouse in BigQuery: **Maré**, a fictional
+omnichannel retailer (48 stores in Brazil, a website and an app), with about
+15 million order lines from January 2024 to November 2026.
+
 ```
-models/sales.yaml        metrics and dimensions, each one a SQL expression
+warehouse/sql            star schema, generated inside BigQuery (deterministic)
+warehouse/schema.yaml    every table and column described  ─┐
+warehouse/glossary.yaml  business terms, linked to columns  ─┼─▶ BigQuery, Knowledge Catalog,
+models/*.yaml            metrics (SQL), synonyms, questions ─┘   BigQuery data agent
 dashboards/sales.yaml    charts that only name metrics and dimensions
         │
         ▼
@@ -16,7 +23,7 @@ src/mirante/semantic.py  name → SQL (one path, used by everything below)
         └── MCP server   /mcp and `mirante mcp` (any MCP client)
         │
         ▼
-BigQuery                 bigquery-public-data.thelook_ecommerce
+BigQuery                 dataset workshop_dw
 ```
 
 ## Run it
@@ -29,16 +36,34 @@ You need Python 3.14+ with [uv](https://docs.astral.sh/uv/) and Node 22+. The ba
 make sample          # http://localhost:8080
 ```
 
-**On BigQuery** (the public `thelook_ecommerce` dataset; the queries are small
-and fit in the BigQuery free tier):
+**On BigQuery**, build the warehouse once (a few minutes; it stores a few GB
+and the build bills a few GB of queries):
 
 ```bash
 gcloud auth application-default login
-export GOOGLE_CLOUD_PROJECT=<your-project-id>   # the project that pays for the queries
+export GOOGLE_CLOUD_PROJECT=<your-project-id>
+uv run mirante dw all     # tables, descriptions, glossary, data agent; prints MIRANTE_DATA_AGENT
 make run
 ```
 
-**Turn the agent on** with a Gemini API key from Google AI Studio:
+`mirante dw build | describe | glossary | agent | cost` run one step at a time.
+The project needs the BigQuery, Dataplex (Knowledge Catalog), Gemini Data
+Analytics and Gemini for Google Cloud APIs.
+
+### The stories hidden in the data
+
+The generator plants a few things for the agents to find: Black Friday and
+Christmas peaks, online growing much faster than stores, Fashion returned far
+more often online, a Home promotion in August 2026 that sold below cost, an
+Electronics stockout in the Recife stores from June 2026, and an NPS drop for
+online orders delivered to the South in Q3 2026.
+
+**Two agents** can answer in the chat. The *semantic agent* is ours: Gemini
+calling the metrics in `models/`. The *BigQuery data agent* is Google's managed
+agent; it writes its own SQL, guided by the descriptions, the glossary and the
+verified queries compiled from the same metrics. Compare them side by side.
+
+Turn the semantic agent on with a Gemini API key from Google AI Studio:
 
 ```bash
 export GEMINI_API_KEY=<your-key>
@@ -47,7 +72,9 @@ make run             # or: make sample
 ```
 
 Or use Vertex AI in your project instead of a key:
-`GOOGLE_GENAI_USE_VERTEXAI=true GOOGLE_CLOUD_LOCATION=us-central1`.
+`GOOGLE_GENAI_USE_VERTEXAI=true GOOGLE_CLOUD_LOCATION=global`.
+Turn the data agent on with the name `mirante dw agent` printed:
+`export MIRANTE_DATA_AGENT=projects/<project>/locations/global/dataAgents/retail-workshop`.
 
 ## Use the metrics from another agent (MCP)
 
@@ -71,7 +98,9 @@ stdio for desktop clients:
 
 | You want to | Edit |
 |---|---|
-| add or change a metric | `models/sales.yaml` |
+| add or change a metric | `models/*.yaml` |
+| describe a table or column | `warehouse/schema.yaml`, then `mirante dw describe` |
+| add a business term | `warehouse/glossary.yaml`, then `mirante dw glossary` |
 | add a chart or a filter | `dashboards/sales.yaml` |
 | see the SQL a chart runs | `make sql`, or the **SQL** button on each chart |
 | see the API | http://localhost:8080/docs (FastAPI) |
