@@ -15,12 +15,14 @@ can show its SQL.
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from importlib.resources import files
 from typing import Any, Literal
 
 from google.adk.agents import LlmAgent
 from google.adk.agents.run_config import RunConfig, ToolThreadPoolConfig
 from google.adk.apps import App
+from google.adk.apps.app import EventsCompactionConfig
 from google.adk.models import BaseLlm, Gemini
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
@@ -36,6 +38,8 @@ PROMPT = files("mirante").joinpath("prompt.md").read_text()
 EXPLORER_PROMPT = files("mirante").joinpath("explorer.md").read_text()
 DESIGNER_PROMPT = files("mirante").joinpath("designer.md").read_text()
 MAX_STEPS = 10  # model calls per agent and question; the last one must answer
+MAX_ROWS_TO_MODEL = 200  # rows a tool hands the model; the chat still shows the SQL
+MAX_SESSIONS = 300  # chats kept in memory; the oldest are dropped first
 APP = "mirante"
 DATA_AGENT_MODEL = "bigquery-data-agent"
 
@@ -100,7 +104,12 @@ def semantic_tools(catalog: Catalog) -> list[FunctionTool]:
         except Exception as e:  # noqa: BLE001  BigQuery: byte cap, timeout, permission; the model can retry smaller
             return {"error": f"the query failed in BigQuery: {str(e)[:500]}"}
         _record(tool_context, res)
-        return {"columns": res.columns, "rows": res.rows}
+        out: dict[str, Any] = {"columns": res.columns, "rows": res.rows[:MAX_ROWS_TO_MODEL]}
+        if len(res.rows) > MAX_ROWS_TO_MODEL:
+            out["note"] = (
+                f"first {MAX_ROWS_TO_MODEL} of {len(res.rows)} rows; filter or aggregate for the rest"
+            )
+        return out
 
     def list_metrics() -> str:
         """Lists the models with their metrics, dimensions, synonyms and example questions."""
@@ -282,14 +291,33 @@ class Agents:
             before_model_callback=answer_on_last_step,
         )
         self.sessions = InMemorySessionService()
-        self.runners = {"semantic": self._runner(App(name=APP, root_agent=self.analyst))}
+        self._recent: OrderedDict[tuple[str, str], None] = OrderedDict()
+        self.runners = {"semantic": self._runner(self._app(APP, self.analyst))}
         if explorer is not None:
             # the chat's "BigQuery data agent" engine talks to its own explorer, as a root agent
             self.explorer = explorer()
-            self.runners["bigquery"] = self._runner(App(name=APP + "_explorer", root_agent=self.explorer))
+            self.runners["bigquery"] = self._runner(self._app(APP + "_explorer", self.explorer))
+
+    def _app(self, name: str, root: LlmAgent) -> App:
+        # long chats: every 5 questions ADK summarizes the older turns, so the
+        # prompt (and its cost) stops growing with the conversation
+        return App(
+            name=name,
+            root_agent=root,
+            events_compaction_config=EventsCompactionConfig(compaction_interval=5, overlap_size=1),
+        )
 
     def _runner(self, app: App) -> Runner:
         return Runner(app=app, session_service=self.sessions, auto_create_session=True)
+
+    async def _keep(self, app_name: str, session_id: str) -> None:
+        """Remembers the session as the most recent and drops the oldest past MAX_SESSIONS."""
+        key = (app_name, session_id)
+        self._recent[key] = None
+        self._recent.move_to_end(key)
+        while len(self._recent) > MAX_SESSIONS:
+            (old_app, old_id), _ = self._recent.popitem(last=False)
+            await self.sessions.delete_session(app_name=old_app, user_id="workshop", session_id=old_id)
 
     @property
     def data_agent(self) -> bool:
@@ -303,6 +331,7 @@ class Agents:
         runner = self.runners.get(engine)
         if runner is None:
             raise ValueError(f"engine {engine} is not configured")
+        await self._keep(runner.app_name, session_id)
         text = f"Context (what I am looking at): {context}\n\nQuestion: {question}" if context else question
         final = ""
         async for event in runner.run_async(

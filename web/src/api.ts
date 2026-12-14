@@ -1,4 +1,4 @@
-// Calls to the Go server. The browser only sends ids and filter values:
+// Calls to the server. The browser only sends ids and filter values:
 // metric definitions and SQL stay on the server.
 
 export type Filters = Record<string, string[]>;
@@ -37,9 +37,13 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+// Every call that changes something carries this header; the server refuses
+// those without it, so another site cannot make the browser call us (CSRF).
+const SAME_APP = { "X-Mirante": "1" };
+
 const post = (body: unknown): RequestInit => ({
   method: "POST",
-  headers: { "Content-Type": "application/json" },
+  headers: { "Content-Type": "application/json", ...SAME_APP },
   body: JSON.stringify(body),
 });
 
@@ -50,8 +54,8 @@ export const api = {
   dashboard: (id: string) => call<Dashboard>(`/api/dashboards/${encodeURIComponent(id)}`),
   chart: (dash: string, chart: string, filters: Filters) =>
     call<QueryResult>(`/api/dashboards/${encodeURIComponent(dash)}/charts/${encodeURIComponent(chart)}`, post({ filters })),
-  publish: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}/publish`, { method: "POST" }),
-  discard: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  publish: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}/publish`, { method: "POST", headers: SAME_APP }),
+  discard: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}`, { method: "DELETE", headers: SAME_APP }),
   values: (dimension: string) => call<unknown[]>(`/api/dimensions/${encodeURIComponent(dimension)}/values`),
   ask: (body: { question: string; session_id: string; dashboard: string; chart?: string; filters: Filters; engine: Engine }) =>
     call<Answer>("/api/ask", post(body)),

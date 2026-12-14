@@ -5,6 +5,7 @@
     mirante dw glossary   create the business glossary in Knowledge Catalog and link terms to columns
     mirante dw agent      create or update the BigQuery data agent (tables, glossary, verified queries)
     mirante dw all        all of the above, in order
+    mirante dw profile    profile the fact tables with Knowledge Catalog data profile scans (optional)
     mirante dw cost       show how much the dataset stores and what the build billed
     mirante dw agent-name print the name of the live data agent (for MIRANTE_DATA_AGENT)
     mirante dw clean --yes  delete the data agent, the glossary and the dataset
@@ -467,6 +468,52 @@ def create_agent(s: Settings) -> str:
     return name
 
 
+# --- profile -----------------------------------------------------------------
+
+PROFILED = {"fct_sales": 10.0, "fct_nps": 100.0, "fct_inventory_weekly": 100.0}  # sampling percent
+
+
+def _scan_id(table: str) -> str:
+    return _slug(f"mirante-profile-{table}").replace("_", "-")
+
+
+def profile(s: Settings) -> None:
+    """Data profile scans: null share, distinct values, ranges and top values of
+    each column, published to the table's page in Knowledge Catalog and BigQuery."""
+    from google.api_core.exceptions import AlreadyExists
+    from google.cloud import dataplex_v1 as dp
+
+    client = dp.DataScanServiceClient()
+    parent = f"projects/{s.project}/locations/{s.location.lower()}"
+    jobs = {}
+    for table, pct in PROFILED.items():
+        name = f"{parent}/dataScans/{_scan_id(table)}"
+        scan = dp.DataScan(
+            display_name=f"Profile {table}",
+            labels={"purpose": "workshop"},
+            data=dp.DataSource(
+                resource=f"//bigquery.googleapis.com/projects/{s.project}/datasets/{s.dataset}/tables/{table}"
+            ),
+            data_profile_spec=dp.DataProfileSpec(sampling_percent=pct, catalog_publishing_enabled=True),
+            execution_spec=dp.DataScan.ExecutionSpec(trigger=dp.Trigger(on_demand=dp.Trigger.OnDemand())),
+        )
+        try:
+            client.create_data_scan(parent=parent, data_scan=scan, data_scan_id=_scan_id(table)).result()
+            log(f"  created scan {_scan_id(table)} ({pct:g}% sample)")
+        except AlreadyExists:
+            log(f"  scan {_scan_id(table)} exists")
+        jobs[table] = client.run_data_scan(name=name).job.name
+    pending = dict(jobs)
+    while pending:
+        time.sleep(10)
+        for table, job_name in list(pending.items()):
+            job = client.get_data_scan_job(name=job_name, view=dp.GetDataScanJobRequest.DataScanJobView.FULL)
+            if job.state in (job.State.SUCCEEDED, job.State.FAILED, job.State.CANCELLED):
+                del pending[table]
+                fields = len(job.data_profile_result.profile.fields) if job.data_profile_result else 0
+                log(f"  {table}: {job.state.name.lower()}, {fields} columns profiled {job.message}".rstrip())
+
+
 # --- clean -------------------------------------------------------------------
 
 
@@ -486,6 +533,10 @@ def clean(s: Settings) -> None:
         except NotFound:
             log(f"  {what}: not found")
 
+    scans = dp.DataScanServiceClient()
+    for table in PROFILED:
+        name = f"projects/{s.project}/locations/{s.location.lower()}/dataScans/{_scan_id(table)}"
+        gone(f"profile scan {table}", scans.delete_data_scan, name=name)
     agents = gda.DataAgentServiceClient()
     live, _ = _agent_ids(agents, f"projects/{s.project}/locations/{s.agent_location}")
     for name in live:
@@ -538,6 +589,7 @@ def main(args: list[str]) -> None:
         "describe": describe,
         "glossary": create_glossary,
         "agent": create_agent,
+        "profile": profile,
         "cost": cost,
     }
     if args and args[0] == "agent-name":

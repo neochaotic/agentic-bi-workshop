@@ -222,3 +222,15 @@ async def test_bigquery_errors_go_back_to_the_model(catalog, monkeypatch):
     query_metrics = semantic_tools(catalog)[0].func
     got = await query_metrics(metrics=["orders"], tool_context=None)
     assert "bytes billed" in got["error"]
+
+
+async def test_old_sessions_are_dropped(catalog, monkeypatch):
+    import mirante.agent as agent_mod
+
+    monkeypatch.setattr(agent_mod, "MAX_SESSIONS", 1)
+    llm = Script(steps={"analyst": [text("a"), text("b")]})
+    agents = Agents(llm, catalog)
+    await agents.ask("q1", session_id="s1")
+    await agents.ask("q2", session_id="s2")
+    gone = await agents.sessions.get_session(app_name="mirante", user_id="workshop", session_id="s1")
+    assert gone is None

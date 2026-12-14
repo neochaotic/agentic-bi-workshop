@@ -32,7 +32,8 @@ gcloud services enable \
   geminidataanalytics.googleapis.com \
   cloudaicompanion.googleapis.com \
   aiplatform.googleapis.com \
-  cloudresourcemanager.googleapis.com
+  cloudresourcemanager.googleapis.com \
+  datalineage.googleapis.com
 ```
 
 | API | Used for |
@@ -43,6 +44,7 @@ gcloud services enable \
 | `cloudaicompanion` | Gemini for Google Cloud, which the data agent runs on |
 | `aiplatform` | Gemini on Vertex AI for the semantic agent (not needed with a Gemini API key) |
 | `cloudresourcemanager` | looking up the project number for catalog names |
+| `datalineage` | lineage of the tables the build creates (Knowledge Catalog and BigQuery Studio) |
 
 ## 3. Roles
 

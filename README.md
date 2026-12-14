@@ -88,6 +88,8 @@ online orders delivered to the South in Q3 2026.
   `dashboards/drafts/`. A person opens the draft, then publishes or discards it.
 - Each chat is an ADK session, so the server keeps the conversation.
 - `make adk-web` opens the ADK dev UI with a trace of every model and tool call.
+- `make adk-eval` grades the agents with `adk eval`: the six stories of the
+  warehouse, each answer compared with the expected one by a judge model.
 
 Turn the semantic agent on with a Gemini API key from Google AI Studio:
 

@@ -126,12 +126,13 @@ gcloud services enable \
   geminidataanalytics.googleapis.com \
   cloudaicompanion.googleapis.com \
   aiplatform.googleapis.com \
-  cloudresourcemanager.googleapis.com
+  cloudresourcemanager.googleapis.com \
+  datalineage.googleapis.com
 gcloud services list --enabled --format='value(config.name)' \
-  | grep -E 'bigquery.googleapis|dataplex|geminidataanalytics|cloudaicompanion|aiplatform|cloudresourcemanager' | sort
+  | grep -E 'bigquery.googleapis|dataplex|geminidataanalytics|cloudaicompanion|aiplatform|cloudresourcemanager|datalineage' | sort
 ```
 
-**Check:** six lines, one per API. It can take a minute or two. A newly
+**Check:** seven lines, one per API. It can take a minute or two. A newly
 enabled API can answer `403` for a few minutes: if a later task fails with
 `403` right after this one, wait 2 minutes and run it again.
 
@@ -143,6 +144,7 @@ enabled API can answer `403` for a few minutes: if a later task fails with
 | `cloudaicompanion` | Gemini for Google Cloud, which the data agent runs on |
 | `aiplatform` | Gemini on Vertex AI, for the app's agents |
 | `cloudresourcemanager` | the project number, which catalog names use |
+| `datalineage` | records which query built each table (on before Task 9, so the build is recorded) |
 
 ### Task 4. Check your roles
 
@@ -311,7 +313,10 @@ GROUP BY 1 ORDER BY 2 DESC"
 months of 2025) of about 0.38 for App, 0.23 for Website and 0.05 for Store.
 
 🔹 **Optional:** open BigQuery Studio in the console, find `workshop_dw` and
-open `fct_sales`: the **Schema** tab shows a description for every column.
+open `fct_sales`: the **Schema** tab shows a description for every column, and
+the **Lineage** tab shows the tables it was built from (`dim_date`,
+`dim_store`, `dim_product`, `dim_customer`, `dim_promotion`). Lineage takes a
+few minutes to appear after the build.
 
 **What you just did:** a star schema in BigQuery (5 dimensions, 3 facts) with
 stories planted in the data for the agents to find, and a description on every
@@ -366,6 +371,21 @@ verified queries compiled from the same metrics as the dashboards.
 
 🔹 **Optional:** in the console, open **BigQuery** › **Agents** to see it and
 chat with it there.
+
+> 🔹 **Optional: profile the facts.** A data profile scan measures every
+> column: share of nulls, distinct values, ranges and the most common values.
+> Knowledge Catalog publishes it on the table's page (BigQuery Studio ›
+> `fct_sales` › **Data profile**), so people and agents see what the data
+> really holds, not only what the descriptions say. It reads a 10% sample of
+> `fct_sales` and the whole of the two smaller facts. ⏱ commands: PROFILE_TIME
+>
+> ```bash
+> source ~/mirante.env
+> cd ~/agentic-bi-workshop
+> uv run mirante dw profile
+> ```
+>
+> **Check:** three lines like `fct_sales: succeeded, 20 columns profiled`.
 
 ### Task 13. Check the cost so far
 
@@ -481,6 +501,22 @@ question, and open each step: the model call, the tool it chose, the
 arguments and the rows that came back.
 
 Press `Ctrl+C` to stop it.
+
+> 🔹 **Optional: grade the agents.** An agent is only as good as its answers,
+> so ADK can grade them: `adk eval` asks the six questions of Task 15 and a
+> judge model compares each answer with the expected one
+> (`adk/evals/retail_stories.evalset.json`). Change a prompt in
+> `src/mirante/*.md`, run it again, and see whether the agents got better or
+> worse. ⏱ commands: EVAL_TIME
+>
+> ```bash
+> source ~/mirante.env
+> cd ~/agentic-bi-workshop
+> make adk-eval
+> ```
+>
+> **Check:** a table with the six cases, each with a score from 0 to 1 and
+> `PASSED` or `FAILED`; most pass.
 
 **What you just did:** ran three ADK agents on real data. Official numbers
 came from the semantic layer, exploratory ones from the BigQuery data agent,

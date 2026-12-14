@@ -40,6 +40,9 @@ class AskBody(BaseModel):
     filters: dict[str, list[str]] = Field(default_factory=dict)
 
 
+CSRF_HEADER = "X-Mirante"
+
+
 def create_app(
     catalog: Catalog,
     agents: Agents | None = None,
@@ -54,6 +57,20 @@ def create_app(
             yield
 
     app = FastAPI(title="Mirante BI", lifespan=lifespan)
+
+    @app.middleware("http")
+    async def same_app_only(request: HTTPRequest, call_next):
+        # A page on another site can make the browser POST here (CSRF), but it
+        # cannot add a custom header without our CORS consent, which we never give.
+        if (
+            request.method not in ("GET", "HEAD", "OPTIONS")
+            and request.url.path.startswith("/api/")
+            and request.headers.get(CSRF_HEADER) != "1"
+        ):
+            return JSONResponse(
+                {"status": 403, "detail": f"missing the {CSRF_HEADER} header"}, status_code=403
+            )
+        return await call_next(request)
 
     @app.exception_handler(RequestError)
     async def bad_request(_: HTTPRequest, e: RequestError):
@@ -132,15 +149,22 @@ def create_app(
             log.warning("chart query failed: %s/%s: %s", id_, chart_id, e)
             raise HTTPException(502, f"query failed: {e}") from None
 
+    values_cache: dict[str, list] = {}  # the warehouse does not change while the app runs
+
     @app.get("/api/dimensions/{dim}/values")
     async def dimension_values(dim: str):
+        if dim in values_cache:
+            return values_cache[dim]
         m = next((m for m in catalog.models.values() if dim in m.dimensions), None)
         if m is None:
             raise HTTPException(404, "no such dimension")
+        d = m.dimensions[dim]
+        metric = d.only_with[0] if d.only_with else next(iter(m.metrics))
         res = await catalog.query(
-            Request(model=m.name, metrics=[next(iter(m.metrics))], dimensions=[dim], order_by=dim, limit=200)
+            Request(model=m.name, metrics=[metric], dimensions=[dim], order_by=dim, limit=200)
         )
-        return [row[0] for row in res.rows]
+        values_cache[dim] = [row[0] for row in res.rows if row[0] is not None]
+        return values_cache[dim]
 
     @app.post("/api/ask")
     async def ask(body: AskBody) -> Answer:
