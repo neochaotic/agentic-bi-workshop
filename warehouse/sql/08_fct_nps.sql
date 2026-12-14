@@ -37,12 +37,12 @@ scored AS (
       ELSE CASE WHEN u(k || 't') < 0.40 THEN 'Store service' WHEN u(k || 't') < 0.70 THEN 'Price'
                 ELSE 'Product quality' END
     END AS main_topic,
-    u(k || 'bad') < 0.12 AS bad_experience
+    u(k || 'bad') < 0.09 AS bad_experience
   FROM flags
 ),
 rated AS (
   SELECT *,
-    8.5 + 3.6 * (bell(k || 'score') - 0.5)
+    8.7 + 3.6 * (bell(k || 'score') - 0.5)
       - IF(had_return, 2.5, 0)
       - IF(stockout, 2.2, 0)
       - IF(late_south, 3.0, 0)
