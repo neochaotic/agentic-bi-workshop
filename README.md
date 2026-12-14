@@ -63,6 +63,12 @@ calling the metrics in `models/`. The *BigQuery data agent* is Google's managed
 agent; it writes its own SQL, guided by the descriptions, the glossary and the
 verified queries compiled from the same metrics. Compare them side by side.
 
+With both on, the semantic agent also **orchestrates**: official numbers come
+from `query_metrics`, and questions the metrics cannot answer (a single product,
+order or customer, a column that is not a metric) go to the data agent through
+a second tool, `ask_data_agent`. The chat marks those answers *exploratory* and
+shows the SQL each agent ran.
+
 Turn the semantic agent on with a Gemini API key from Google AI Studio:
 
 ```bash

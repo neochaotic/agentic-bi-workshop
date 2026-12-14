@@ -27,7 +27,7 @@ export interface QueryResult { model: string; columns: string[]; rows: unknown[]
 export interface Info { source: string; agent: boolean; agent_model: string; data_agent: boolean }
 export type Engine = "semantic" | "bigquery";
 export interface Turn { role: "user" | "model"; text: string }
-export interface Answer { text: string; model: string; queries: QueryResult[] }
+export interface Answer { text: string; model: string; queries: QueryResult[]; delegated?: boolean }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);

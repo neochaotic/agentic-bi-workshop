@@ -103,10 +103,16 @@ function Provenance({ answer }: { answer: Answer }) {
     <div className="provenance">
       <span className="tags">
         {ids.map((id) => <code key={id} className="tag">{id}</code>)}
+        {answer.delegated && <span className="tag explore" title="Part of this answer is SQL written by the BigQuery data agent, not an official metric">exploratory</span>}
       </span>
       <details>
         <summary>See the SQL ({answer.queries.length})</summary>
-        {answer.queries.map((q, i) => <pre key={i} className="sql">{q.sql}</pre>)}
+        {answer.queries.map((q, i) => (
+          <pre key={i} className="sql" title={q.model === "bigquery-data-agent" ? "written by the BigQuery data agent" : `model ${q.model}`}>
+            {q.model === "bigquery-data-agent" ? "-- BigQuery data agent\n" : ""}
+            {q.sql}
+          </pre>
+        ))}
       </details>
       <span className="muted small">{answer.model}</span>
     </div>

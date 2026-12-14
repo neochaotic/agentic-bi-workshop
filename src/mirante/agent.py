@@ -26,6 +26,8 @@ class Answer(BaseModel):
     text: str
     model: str
     queries: list[QueryResult]
+    # True when part of the answer came from the data agent (exploratory, not official metrics).
+    delegated: bool = False
 
 
 class LLM(Protocol):
@@ -36,16 +38,25 @@ class LLM(Protocol):
     ) -> types.GenerateContentResponse: ...
 
 
+class Expert(Protocol):
+    """Another agent this one can delegate to (the BigQuery data agent)."""
+
+    async def ask(self, question: str, context: str = "", history: list[Turn] | None = None) -> Answer: ...
+
+
 class Agent:
-    def __init__(self, llm: LLM, model: str, catalog: Catalog):
-        self.llm, self.model, self.catalog = llm, model, catalog
+    """The semantic agent. With an `expert`, it also orchestrates: official metrics come
+    from `query_metrics`, and questions the semantic model cannot answer go to the expert."""
+
+    def __init__(self, llm: LLM, model: str, catalog: Catalog, expert: Expert | None = None):
+        self.llm, self.model, self.catalog, self.expert = llm, model, catalog, expert
 
     @classmethod
-    def from_env(cls, model: str, catalog: Catalog) -> Agent:
+    def from_env(cls, model: str, catalog: Catalog, expert: Expert | None = None) -> Agent:
         """Gemini API (GEMINI_API_KEY) or Vertex AI (GOOGLE_GENAI_USE_VERTEXAI=true + project and location)."""
         from google import genai
 
-        return cls(genai.Client().aio.models, model, catalog)
+        return cls(genai.Client().aio.models, model, catalog, expert)
 
     async def ask(self, question: str, context: str = "", history: list[Turn] | None = None) -> Answer:
         if not question.strip():
@@ -57,7 +68,7 @@ class Agent:
         contents.append(types.Content(role="user", parts=[types.Part(text=text)]))
         config = types.GenerateContentConfig(
             system_instruction=PROMPT,
-            tools=[types.Tool(function_declarations=[self._tool()])],
+            tools=[types.Tool(function_declarations=self._tools())],
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
         )
         answer = Answer(text="", model=self.model, queries=[])
@@ -81,6 +92,17 @@ class Agent:
         raise RuntimeError(f"no answer after {MAX_STEPS} steps; try a more specific question")
 
     async def _call(self, call: types.FunctionCall, answer: Answer) -> dict:
+        if call.name == "ask_data_agent" and self.expert is not None:
+            question = str((call.args or {}).get("question", "")).strip()
+            if not question:
+                return {"error": "question is required"}
+            try:
+                delegated = await self.expert.ask(question)
+            except Exception as e:  # noqa: BLE001 - the model decides what to say about it
+                return {"error": f"the data agent failed: {e}"}
+            answer.queries += delegated.queries
+            answer.delegated = True
+            return {"answer": delegated.text, "sql": [q.sql for q in delegated.queries]}
         if call.name != "query_metrics":
             return {"error": f"unknown tool {call.name}"}
         try:
@@ -90,7 +112,27 @@ class Agent:
         answer.queries.append(res)
         return {"columns": res.columns, "rows": res.rows}
 
-    def _tool(self) -> types.FunctionDeclaration:
+    def _tools(self) -> list[types.FunctionDeclaration]:
+        tools = [self._query_tool()]
+        if self.expert is not None:
+            tools.append(
+                types.FunctionDeclaration(
+                    name="ask_data_agent",
+                    description="Ask the BigQuery data agent, which writes its own SQL over the whole warehouse. "
+                    "Use it only for questions query_metrics cannot answer (for example single orders, products "
+                    "or customers, or columns that are not metrics). Its numbers are exploratory, not official.",
+                    parameters_json_schema={
+                        "type": "object",
+                        "properties": {
+                            "question": {"type": "string", "description": "a self-contained question"}
+                        },
+                        "required": ["question"],
+                    },
+                )
+            )
+        return tools
+
+    def _query_tool(self) -> types.FunctionDeclaration:
         return types.FunctionDeclaration(
             name="query_metrics",
             description="Compute business metrics, optionally grouped and filtered by dimensions. "
