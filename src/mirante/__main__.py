@@ -72,21 +72,16 @@ def main() -> None:
 
     import uvicorn
 
-    from .agent import Agent
+    from .agent import Agents
     from .app import create_app
 
-    data_agent = None
-    if name := os.getenv("MIRANTE_DATA_AGENT"):
-        from .bqagent import DataAgent
-
-        data_agent = DataAgent(name)
     model = os.getenv("MIRANTE_AGENT_MODEL")
-    agent = Agent.from_env(model, cat, data_agent) if model else None
+    agents = Agents(model, cat, os.getenv("MIRANTE_DATA_AGENT")) if model else None
     print(
         f"Mirante BI on http://{a.host}:{a.port}  source={cat.runner.name}  agent={model or 'off'}",
         file=sys.stderr,
     )
-    uvicorn.run(create_app(cat, agent, a.web or None, data_agent), host=a.host, port=a.port)
+    uvicorn.run(create_app(cat, agents, a.web or None), host=a.host, port=a.port)
 
 
 if __name__ == "__main__":

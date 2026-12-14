@@ -26,7 +26,6 @@ export interface Dashboard {
 export interface QueryResult { model: string; columns: string[]; rows: unknown[][]; sql: string; source: string; bytes_processed: number }
 export interface Info { source: string; agent: boolean; agent_model: string; data_agent: boolean }
 export type Engine = "semantic" | "bigquery";
-export interface Turn { role: "user" | "model"; text: string }
 export interface Answer { text: string; model: string; queries: QueryResult[]; delegated?: boolean }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -50,6 +49,6 @@ export const api = {
   chart: (dash: string, chart: string, filters: Filters) =>
     call<QueryResult>(`/api/dashboards/${encodeURIComponent(dash)}/charts/${encodeURIComponent(chart)}`, post({ filters })),
   values: (dimension: string) => call<unknown[]>(`/api/dimensions/${encodeURIComponent(dimension)}/values`),
-  ask: (body: { question: string; history: Turn[]; dashboard: string; chart?: string; filters: Filters; engine: Engine }) =>
+  ask: (body: { question: string; session_id: string; dashboard: string; chart?: string; filters: Filters; engine: Engine }) =>
     call<Answer>("/api/ask", post(body)),
 };

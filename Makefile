@@ -1,4 +1,4 @@
-.PHONY: web sample run dev sql mcp test
+.PHONY: web sample run dev sql mcp adk-web test
 
 web:            ## build the web app into web/dist
 	cd web && npm ci && npm run build
@@ -17,6 +17,9 @@ sql:            ## print the SQL of every chart without running it
 
 mcp:            ## serve the MCP tools over stdio
 	uv run mirante mcp
+
+adk-web:        ## ADK dev UI on :8000 with the trace of each agent step
+	uv run adk web adk
 
 test:
 	uv run ruff check . && uv run pytest -q

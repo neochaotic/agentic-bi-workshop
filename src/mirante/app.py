@@ -7,7 +7,7 @@ import json
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi import Request as HTTPRequest
@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from .agent import Agent, Answer, Turn
+from .agent import Agents, Answer
 from .catalog import Catalog, QueryResult
 from .mcp_server import build_mcp
 from .semantic import Request, RequestError
@@ -32,15 +32,14 @@ class AskBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     engine: Literal["semantic", "bigquery"] = "semantic"
     question: str = Field(max_length=2000)
-    history: list[Turn] = Field(default_factory=list, max_length=20)
+    # One ADK session per chat: the server keeps the conversation, the browser only names it.
+    session_id: str = Field(default="default", pattern=r"^[A-Za-z0-9_-]{1,64}$")
     dashboard: str = ""
     chart: str | None = None
     filters: dict[str, list[str]] = Field(default_factory=dict)
 
 
-def create_app(
-    catalog: Catalog, agent: Agent | None = None, web_dir: str | None = "web/dist", data_agent: Any = None
-) -> FastAPI:
+def create_app(catalog: Catalog, agents: Agents | None = None, web_dir: str | None = "web/dist") -> FastAPI:
     mcp_app = build_mcp(catalog).streamable_http_app(streamable_http_path="/", stateless_http=True)
 
     @asynccontextmanager
@@ -68,9 +67,9 @@ def create_app(
     def info():
         return {
             "source": catalog.runner.name,
-            "agent": agent is not None,
-            "agent_model": agent.model if agent else "",
-            "data_agent": data_agent is not None,
+            "agent": agents is not None,
+            "agent_model": agents.model_name if agents else "",
+            "data_agent": bool(agents and agents.data_agent),
         }
 
     @app.get("/api/model")
@@ -116,8 +115,8 @@ def create_app(
 
     @app.post("/api/ask")
     async def ask(body: AskBody) -> Answer:
-        engine = data_agent if body.engine == "bigquery" else agent
-        if engine is None:
+        on = agents is not None and (body.engine == "semantic" or agents.data_agent)
+        if not on:
             hint = (
                 "MIRANTE_DATA_AGENT"
                 if body.engine == "bigquery"
@@ -125,7 +124,9 @@ def create_app(
             )
             raise HTTPException(503, f"this agent is off: set {hint}, then restart")
         try:
-            return await engine.ask(body.question, screen_context(catalog, body), body.history)
+            return await agents.ask(  # type: ignore[union-attr]
+                body.question, screen_context(catalog, body), f"{body.engine}-{body.session_id}", body.engine
+            )
         except Exception as e:  # noqa: BLE001 - report any model failure to the screen
             log.warning("agent failed: %s", e)
             raise HTTPException(502, str(e)) from None

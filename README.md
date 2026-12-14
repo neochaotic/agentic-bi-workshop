@@ -19,7 +19,7 @@ dashboards/sales.yaml    charts that only name metrics and dimensions
 src/mirante/semantic.py  name → SQL (one path, used by everything below)
         │
         ├── web app      /api/dashboards/...   (React + ECharts)
-        ├── agent        /api/ask              (Gemini, function calling)
+        ├── agents       /api/ask              (ADK: analyst + explorer, Gemini)
         └── MCP server   /mcp and `mirante mcp` (any MCP client)
         │
         ▼
@@ -58,16 +58,22 @@ more often online, a Home promotion in August 2026 that sold below cost, an
 Electronics stockout in the Recife stores from June 2026, and an NPS drop for
 online orders delivered to the South in Q3 2026.
 
-**Two agents** can answer in the chat. The *semantic agent* is ours: Gemini
-calling the metrics in `models/`. The *BigQuery data agent* is Google's managed
-agent; it writes its own SQL, guided by the descriptions, the glossary and the
-verified queries compiled from the same metrics. Compare them side by side.
+**The agents are built with the Agent Development Kit (ADK)**, in
+`src/mirante/agent.py`:
 
-With both on, the semantic agent also **orchestrates**: official numbers come
-from `query_metrics`, and questions the metrics cannot answer (a single product,
-order or customer, a column that is not a metric) go to the data agent through
-a second tool, `ask_data_agent`. The chat marks those answers *exploratory* and
-shows the SQL each agent ran.
+- `analyst` answers in the chat. Official numbers come from its tools
+  `query_metrics` and `list_metrics`, the same functions as the dashboards.
+- `explorer` talks to the *BigQuery data agent*, Google's managed agent that
+  writes its own SQL, guided by the descriptions, the glossary and the verified
+  queries compiled from the same metrics. It uses ADK's own `DataAgentToolset`,
+  pinned to the one data agent `mirante dw agent` created.
+- With the data agent on, the analyst calls the explorer (as an `AgentTool`)
+  only for questions the metrics cannot answer: a single product, order or
+  customer, a column that is not a metric. The chat marks those answers
+  *exploratory* and shows the SQL each agent ran. The chat's engine switch can
+  also talk to the explorer directly, to compare the two.
+- Each chat is an ADK session, so the server keeps the conversation.
+- `make adk-web` opens the ADK dev UI with a trace of every model and tool call.
 
 Turn the semantic agent on with a Gemini API key from Google AI Studio:
 

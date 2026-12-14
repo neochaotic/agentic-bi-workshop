@@ -1,24 +1,32 @@
+from typing import Any
+
 import pytest
+from google.adk.models import BaseLlm, LlmResponse
+from google.adk.tools import FunctionTool, ToolContext
 from google.genai import types
+from pydantic import Field
 
-from mirante.agent import MAX_STEPS, Agent
-
-
-class Script:
-    """A fake model: each call returns the next scripted content."""
-
-    def __init__(self, *steps: types.Content):
-        self.steps, self.seen = list(steps), []
-
-    async def generate_content(self, *, model, contents, config):
-        self.seen.append(list(contents))
-        return types.GenerateContentResponse(candidates=[types.Candidate(content=self.steps.pop(0))])
+from mirante.agent import DATA_AGENT_MODEL, MAX_STEPS, Agents, pin_data_agent, record_data_agent
 
 
-def call(**args):
+class Script(BaseLlm):
+    """A fake model: each call returns the next scripted content, per agent."""
+
+    model: str = "fake"
+    steps: dict[str, list[types.Content]] = Field(default_factory=dict)
+    seen: list[Any] = Field(default_factory=list)
+
+    async def generate_content_async(self, llm_request, stream=False):
+        self.seen.append(llm_request)
+        agent = (
+            "explorer" if "BigQuery data agent" in str(llm_request.config.system_instruction) else "analyst"
+        )
+        yield LlmResponse(content=self.steps[agent].pop(0))
+
+
+def call(name, **args):
     return types.Content(
-        role="model",
-        parts=[types.Part(function_call=types.FunctionCall(id="1", name="query_metrics", args=args))],
+        role="model", parts=[types.Part(function_call=types.FunctionCall(name=name, args=args))]
     )
 
 
@@ -26,65 +34,119 @@ def text(t):
     return types.Content(role="model", parts=[types.Part(text=t)])
 
 
-async def test_agent_answers_with_the_tools_numbers(catalog):
+def responses(llm, n):
+    """The function responses the model saw on its n-th call."""
+    return [p.function_response for c in llm.seen[n].contents for p in c.parts if p.function_response]
+
+
+async def test_analyst_answers_with_the_tools_numbers(catalog):
     llm = Script(
-        call(metrics=["net_revenue"], dimensions=["category"], filters={"year": ["2026"]}), text("Jeans.")
+        steps={
+            "analyst": [
+                call(
+                    "query_metrics",
+                    metrics=["net_revenue"],
+                    dimensions=["category"],
+                    filters={"year": ["2026"]},
+                ),
+                text("Fashion."),
+            ]
+        }
     )
-    ans = await Agent(llm, "fake", catalog).ask("top category?", "dashboard Store sales")
-    assert ans.text == "Jeans." and len(ans.queries) == 1
-    assert "p.category AS category" in ans.queries[0].sql  # the answer carries the SQL it ran
-    sent = llm.seen[1][-1].parts[0].function_response
-    assert sent.response["rows"] and sent.id == "1"
+    ans = await Agents(llm, catalog).ask("top category?", "dashboard Store sales")
+    assert ans.text == "Fashion." and len(ans.queries) == 1 and not ans.delegated
+    assert "category" in ans.queries[0].sql  # the answer carries the SQL it ran
+    assert responses(llm, 1)[-1].response["rows"]
 
 
 async def test_tool_errors_go_back_to_the_model(catalog):
-    llm = Script(call(metrics=["profit"]), text("No profit metric."))
-    await Agent(llm, "fake", catalog).ask("profit?")
-    assert "valid:" in llm.seen[1][-1].parts[0].function_response.response["error"]
+    llm = Script(steps={"analyst": [call("query_metrics", metrics=["profit"]), text("No profit metric.")]})
+    await Agents(llm, catalog).ask("profit?")
+    assert "valid:" in responses(llm, 1)[-1].response["error"]
 
 
-async def test_agent_stops_after_max_steps(catalog):
-    llm = Script(*[call(metrics=["orders"]) for _ in range(MAX_STEPS + 1)])
-    with pytest.raises(RuntimeError):
-        await Agent(llm, "fake", catalog).ask("loop")
-
-
-class FakeDataAgent:
-    def __init__(self):
-        self.asked = []
-
-    async def ask(self, question, context="", history=None):
-        from mirante.agent import Answer
-        from mirante.catalog import QueryResult
-
-        self.asked.append(question)
-        q = QueryResult(
-            model="bigquery-data-agent", columns=["sku"], rows=[["A-1"]], sql="SELECT sku", source="bigquery"
-        )
-        return Answer(text="SKU A-1.", model="bigquery-data-agent", queries=[q])
-
-
-def delegate(question):
-    return types.Content(
-        role="model",
-        parts=[
-            types.Part(
-                function_call=types.FunctionCall(id="2", name="ask_data_agent", args={"question": question})
-            )
-        ],
+async def test_each_question_starts_fresh_but_the_session_remembers(catalog):
+    llm = Script(
+        steps={"analyst": [call("query_metrics", metrics=["orders"]), text("1."), text("Same as before.")]}
     )
+    agents = Agents(llm, catalog)
+    first = await agents.ask("orders?", session_id="s1")
+    second = await agents.ask("and again?", session_id="s1")
+    assert len(first.queries) == 1 and second.queries == []
+    said = " ".join(p.text or "" for c in llm.seen[-1].contents for p in c.parts)
+    assert "orders?" in said  # ADK sent the earlier turns
 
 
-async def test_agent_delegates_exploration_to_the_data_agent(catalog):
-    expert = FakeDataAgent()
-    llm = Script(delegate("best selling sku?"), text("A-1 (exploratory, from the data agent)."))
-    ans = await Agent(llm, "fake", catalog, expert).ask("best selling sku?")
-    assert expert.asked == ["best selling sku?"]
-    assert ans.delegated and ans.queries[0].model == "bigquery-data-agent"
-    assert llm.seen[1][-1].parts[0].function_response.response["sql"] == ["SELECT sku"]
+async def test_analyst_stops_after_max_steps(catalog):
+    llm = Script(steps={"analyst": [call("query_metrics", metrics=["orders"]) for _ in range(MAX_STEPS + 1)]})
+    with pytest.raises(Exception, match="limit"):
+        await Agents(llm, catalog).ask("loop")
 
 
-async def test_data_agent_tool_only_when_configured(catalog):
-    names = lambda a: [f.name for f in a._tools()]
-    assert names(Agent(Script(), "fake", catalog)) == ["query_metrics"]
-    assert names(Agent(Script(), "fake", catalog, FakeDataAgent())) == ["query_metrics", "ask_data_agent"]
+# The explorer, with a fake in place of ADK's DataAgentToolset.
+
+GDA_RESPONSE = {
+    "status": "SUCCESS",
+    "response": [
+        {"data": {"generatedSql": "SELECT sku FROM fct_sales"}},
+        {"Data Retrieved": {"headers": ["sku"], "rows": [["A-1"]]}},
+        {"text": {"parts": ["A-1 sells most."], "textType": "FINAL_RESPONSE"}},
+    ],
+}
+ASKED: list[dict] = []
+
+
+def ask_data_agent(data_agent_name: str, query: str) -> dict:
+    """Asks a question to a data agent."""
+    ASKED.append({"data_agent_name": data_agent_name, "query": query})
+    return GDA_RESPONSE
+
+
+def fake_explorer_tools(name="projects/p/locations/global/dataAgents/retail"):
+    return [FunctionTool(ask_data_agent)], pin_data_agent(name), record_data_agent
+
+
+async def test_analyst_delegates_exploration_to_the_explorer(catalog):
+    ASKED.clear()
+    llm = Script(
+        steps={
+            "analyst": [call("explorer", request="best selling sku in Recife?"), text("A-1 (exploratory).")],
+            "explorer": [
+                call("ask_data_agent", data_agent_name="other", query="best sku in Recife?"),
+                text("A-1."),
+            ],
+        }
+    )
+    ans = await Agents(llm, catalog, explorer_tools=fake_explorer_tools()).ask("best sku in Recife?")
+    assert ASKED == [
+        {"data_agent_name": "projects/p/locations/global/dataAgents/retail", "query": "best sku in Recife?"}
+    ]
+    assert ans.text == "A-1 (exploratory)." and ans.delegated
+    assert [q.model for q in ans.queries] == [DATA_AGENT_MODEL] and ans.queries[0].rows == [["A-1"]]
+
+
+async def test_bigquery_engine_runs_the_explorer_directly(catalog):
+    llm = Script(steps={"explorer": [call("ask_data_agent", data_agent_name="", query="q"), text("A-1.")]})
+    agents = Agents(llm, catalog, explorer_tools=fake_explorer_tools())
+    ans = await agents.ask("q", engine="bigquery")
+    assert ans.model == DATA_AGENT_MODEL and ans.queries[0].sql.startswith("SELECT")
+
+
+async def test_no_explorer_without_a_data_agent(catalog):
+    agents = Agents(Script(), catalog)
+    assert not agents.data_agent and [t.name for t in agents.analyst.tools] == [
+        "query_metrics",
+        "list_metrics",
+    ]
+    with pytest.raises(ValueError):
+        await agents.ask("q", engine="bigquery")
+
+
+def test_record_ignores_other_tools():
+    class T:
+        name = "other"
+
+    assert record_data_agent(T(), {}, None, GDA_RESPONSE) is None  # type: ignore[arg-type]
+
+
+_ = ToolContext  # imported for readers: tools receive it by name

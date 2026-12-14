@@ -66,18 +66,30 @@ async def test_mcp_tools_use_the_catalog(catalog):
     assert "st.region AS region" in str(res)
 
 
-class FakeDataAgent:
-    model = "bigquery-data-agent"
+class FakeAgents:
+    model_name = "fake"
+    data_agent = True
 
-    async def ask(self, question, context="", history=None):
+    def __init__(self):
+        self.calls = []
+
+    async def ask(self, question, context="", session_id="default", engine="semantic"):
         from mirante.agent import Answer
 
-        return Answer(text=f"echo: {question}", model=self.model, queries=[])
+        self.calls.append((session_id, engine))
+        return Answer(text=f"{engine}: {question}", model="fake", queries=[])
 
 
-def test_ask_routes_to_the_chosen_engine(catalog):
-    with TestClient(create_app(catalog, None, None, FakeDataAgent()), base_url="http://localhost:8080") as c:
+def test_ask_routes_to_the_chosen_engine_and_session(catalog):
+    agents = FakeAgents()
+    with TestClient(create_app(catalog, agents, None), base_url="http://localhost:8080") as c:
         assert c.get("/api/info").json()["data_agent"] is True
-        r = c.post("/api/ask", json={"question": "hi", "engine": "bigquery"})
-        assert r.status_code == 200 and r.json()["text"] == "echo: hi"
-        assert c.post("/api/ask", json={"question": "hi"}).status_code == 503  # our agent is off
+        r = c.post("/api/ask", json={"question": "hi", "engine": "bigquery", "session_id": "abc-1"})
+        assert r.status_code == 200 and r.json()["text"] == "bigquery: hi"
+        assert agents.calls == [("bigquery-abc-1", "bigquery")]
+        assert c.post("/api/ask", json={"question": "hi", "session_id": "../x"}).status_code == 422
+
+
+def test_ask_is_off_without_agents(catalog):
+    with TestClient(create_app(catalog, None, None), base_url="http://localhost:8080") as c:
+        assert c.post("/api/ask", json={"question": "hi"}).status_code == 503

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { api, type Answer, type Chart, type Engine, type Filters, type Info, type Turn } from "./api";
+import { api, type Answer, type Chart, type Engine, type Filters, type Info } from "./api";
 
 interface Message { role: "user" | "model"; text: string; answer?: Answer; error?: boolean; engine: Engine }
 
@@ -12,24 +12,22 @@ interface Props {
   onClearChart: () => void;
 }
 
-/** The agent panel. The conversation lives only in the browser. */
+/** The agent panel. The server keeps the conversation in an ADK session; the browser only names it. */
 export function Chat({ info, questions, dashboard, filters, chart, onClearChart }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sessionId] = useState(() => crypto.randomUUID());
   const [engine, setEngine] = useState<Engine>(info.agent || !info.data_agent ? "semantic" : "bigquery");
   const enabled = engine === "semantic" ? info.agent : info.data_agent;
 
   async function ask(question: string) {
     if (!question.trim() || busy) return;
-    const history: Turn[] = messages
-      .filter((m) => !m.error && m.engine === engine)
-      .map((m) => ({ role: m.role, text: m.text }));
     setMessages((ms) => [...ms, { role: "user", text: question, engine }]);
     setText("");
     setBusy(true);
     try {
-      const answer = await api.ask({ question, history, dashboard, chart: chart?.id, filters, engine });
+      const answer = await api.ask({ question, session_id: sessionId, dashboard, chart: chart?.id, filters, engine });
       setMessages((ms) => [...ms, { role: "model", text: answer.text, answer, engine }]);
     } catch (e) {
       setMessages((ms) => [...ms, { role: "model", text: (e as Error).message, error: true, engine }]);
