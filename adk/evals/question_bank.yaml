@@ -75,3 +75,14 @@
   question: Net revenue by channel in 2026
   then: ["And in 2025?", "Only the App, by month"]
   expect: Each follow-up keeps the context of the earlier question.
+- kind: exploration
+  question: Which loyalty tier buys the most Electronics in the app, and with which payment method?
+  then: ["Is that different in the physical stores?", "Do those customers return more?"]
+  expect: Crosses loyalty tier, category, channel and payment method; follow-ups keep the context; numbers checked against SQL.
+- kind: exploration
+  question: Do customers who bought with a promotion return more than those who paid full price?
+  then: ["Break it down by category"]
+  expect: Compares return rate with and without a promotion; then by category.
+- kind: exploration
+  question: How long do new stores take to reach the sales of the older ones?
+  expect: Uses opened_date to show the ramp-up over the first months; exploratory.
