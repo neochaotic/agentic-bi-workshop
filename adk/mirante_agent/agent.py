@@ -5,10 +5,15 @@ import os
 
 from mirante.__main__ import build_catalog
 from mirante.agent import Agents
+from mirante.designer import Drafts
 
+catalog = build_catalog("models", "dashboards")
+drafts = Drafts(catalog, "dashboards", "dashboards/drafts")
+drafts.load()
 agents = Agents(
     os.getenv("MIRANTE_AGENT_MODEL", "gemini-4-hydrogen"),
-    build_catalog("models", "dashboards"),
+    catalog,
     os.getenv("MIRANTE_DATA_AGENT"),
+    drafts=drafts,
 )
 root_agent = agents.analyst
