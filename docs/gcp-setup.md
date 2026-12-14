@@ -127,9 +127,9 @@ time: it rebuilds the same data.
 
 ## 6. Cost
 
-* The build bills about 1.2 GiB of queries and stores about 2 GiB (about
-  US$ 0.04 a month).
-* Opening the sales dashboard reads about 5 GB, and each agent answer 0.1 to
+* The build bills about 1.4 GiB of queries and stores about 2.5 GiB (about
+  US$ 0.05 a month).
+* Opening the sales dashboard reads about 2 GB, and each agent answer 0.1 to
   4 GB: a participant reads 20 to 50 GB in the lab. The first TiB of queries
   each month is free per billing account, then US$ 6.25 per TiB.
 * `uv run mirante dw cost` shows what the dataset stores.

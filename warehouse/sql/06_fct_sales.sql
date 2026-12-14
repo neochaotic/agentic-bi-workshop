@@ -60,7 +60,8 @@ orders AS (
 lines AS (
   SELECT
     od.*,
-    ABS(FARM_FINGERPRINT(od.ok)) AS order_id,
+    -- text, not a number: ids this long get rounded by JSON, JavaScript and LLMs
+    CAST(ABS(FARM_FINGERPRINT(od.ok)) AS STRING) AS order_id,
     line_number,
     od.ok || '-' || line_number AS lk
   FROM (

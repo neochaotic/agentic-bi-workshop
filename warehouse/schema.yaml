@@ -76,7 +76,7 @@ tables:
       One row per order line (about 17.5 million rows), partitioned by date_key. Amounts in BRL.
       Returns are recorded on the line they refer to (returned_quantity, refund_amount).
     columns:
-      order_id: Order id. An order has one or more lines.
+      order_id: Order id, as text. An order has one or more lines.
       line_number: Line number within the order.
       date_key: Day of the sale. Partition column.
       sold_at: "Moment of the sale, a TIMESTAMP in UTC. For the local hour of the sale use sold_hour_local (or EXTRACT(HOUR FROM sold_at AT TIME ZONE 'America/Sao_Paulo'))."
