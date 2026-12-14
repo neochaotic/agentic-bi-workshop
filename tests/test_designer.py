@@ -93,3 +93,19 @@ def test_one_axis_charts_need_one_format(catalog):
     )
     d, errors = check(text, catalog)
     assert d is None and "one format" in errors[0]
+
+
+def test_a_bad_default_filter_is_an_error(catalog):
+    from mirante.designer import check
+
+    text = """
+title: T
+model: sales
+filters:
+  - dimension: year
+    default: ["last"]
+charts:
+  - {id: k, type: kpi, metrics: [net_revenue]}
+"""
+    d, errors = check(text, catalog)
+    assert d is None and "default filters" in errors[0] and "whole numbers" in errors[0]

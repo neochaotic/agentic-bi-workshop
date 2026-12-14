@@ -19,12 +19,12 @@ from importlib.resources import files
 from typing import Any, Literal
 
 from google.adk.agents import LlmAgent
-from google.adk.agents.run_config import RunConfig
+from google.adk.agents.run_config import RunConfig, ToolThreadPoolConfig
 from google.adk.apps import App
 from google.adk.models import BaseLlm, Gemini
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
-from google.adk.tools import AgentTool, BaseTool, FunctionTool, ToolContext
+from google.adk.tools import BaseTool, FunctionTool, ToolContext
 from google.genai import types
 from pydantic import BaseModel, ValidationError
 
@@ -53,8 +53,8 @@ class Answer(BaseModel):
 
 
 def _record(tool_context: ToolContext, result: QueryResult, delegated: bool = False) -> None:
-    # Assign a new list: ADK tracks state changes by assignment, and AgentTool
-    # carries the explorer's changes back to the analyst's session.
+    # Assign a new list: ADK tracks state changes by assignment. Single-turn
+    # sub-agents run in the analyst's session, so their queries land there too.
     tool_context.state["queries"] = [*tool_context.state.get("queries", []), result.model_dump(mode="json")]
     if delegated:
         tool_context.state["delegated"] = True
@@ -97,6 +97,8 @@ def semantic_tools(catalog: Catalog) -> list[FunctionTool]:
             res = await catalog.query(req)
         except (RequestError, ValidationError) as e:
             return {"error": str(e)}  # names the valid ids, so the model can try again
+        except Exception as e:  # noqa: BLE001  BigQuery: byte cap, timeout, permission; the model can retry smaller
+            return {"error": f"the query failed in BigQuery: {str(e)[:500]}"}
         _record(tool_context, res)
         return {"columns": res.columns, "rows": res.rows}
 
@@ -188,11 +190,21 @@ def record_data_agent(
     return
 
 
+def _steps_key(callback_context: Any) -> str:
+    return f"temp:llm_calls:{callback_context.agent_name}"
+
+
+def start_step_count(callback_context: Any) -> None:
+    """Each agent run gets its own budget: a sub-agent does not inherit the
+    calls its parent already made."""
+    callback_context.state[_steps_key(callback_context)] = 0
+
+
 def answer_on_last_step(callback_context: Any, llm_request: Any) -> None:
     """On an agent's last allowed model call, take the tools away so it answers
     with what it has, instead of failing with "too many calls"."""
-    n = callback_context.state.get("temp:llm_calls", 0) + 1
-    callback_context.state["temp:llm_calls"] = n
+    n = callback_context.state.get(_steps_key(callback_context), 0) + 1
+    callback_context.state[_steps_key(callback_context)] = n
     if n >= MAX_STEPS:
         llm_request.config.tools = None
         llm_request.tools_dict.clear()
@@ -220,45 +232,60 @@ class Agents:
             # a class asks many questions at once: retry rate limits and brief network errors
             model = Gemini(model=model, retry_options=types.HttpRetryOptions(attempts=4, initial_delay=1.0))
         self.catalog = catalog
-        tools: list = semantic_tools(catalog)
+        # explorer and designer are single-turn sub-agents: ADK exposes each as a
+        # tool of the analyst and runs it inline, in the analyst's session.
+        sub_agents: list[LlmAgent] = []
         self.explorer: LlmAgent | None = None
+        explorer = None
         if data_agent or explorer_tools:
             toolset, before, after = explorer_tools or data_agent_tools(data_agent or "")
-            self.explorer = LlmAgent(
-                name="explorer",
-                model=model,
-                description="Explores the warehouse through the BigQuery data agent, which writes its own SQL. "
-                "Use it only for questions the official metrics cannot answer. Its numbers are exploratory.",
-                instruction=lambda _ctx: EXPLORER_PROMPT,  # a provider: no {placeholder} templating
-                tools=toolset,
-                before_tool_callback=before,
-                before_model_callback=answer_on_last_step,
-                after_tool_callback=after,
-            )
-            tools.append(AgentTool(agent=self.explorer))
+
+            def explorer(mode: str | None = None) -> LlmAgent:
+                return LlmAgent(
+                    name="explorer",
+                    model=model,
+                    mode=mode,
+                    description="Explores the warehouse through the BigQuery data agent, which writes its own "
+                    "SQL. Use it only for questions the official metrics cannot answer. Its numbers are "
+                    "exploratory.",
+                    instruction=lambda _ctx: EXPLORER_PROMPT,  # a provider: no {placeholder} templating
+                    tools=list(toolset),
+                    before_agent_callback=start_step_count,
+                    before_tool_callback=before,
+                    before_model_callback=answer_on_last_step,
+                    after_tool_callback=after,
+                )
+
+            sub_agents.append(explorer("single_turn"))
         self.designer: LlmAgent | None = None
         if drafts is not None:
             self.designer = LlmAgent(
                 name="designer",
                 model=model,
+                mode="single_turn",
                 description="Writes a new dashboard from a request, checks that every chart compiles, and saves "
                 "it as a draft that a person publishes. Use it when someone asks for a dashboard or a chart page.",
                 instruction=lambda _ctx: DESIGNER_PROMPT + "\n\n# Metrics\n\n" + catalog.describe(),
                 tools=[*designer_tools(catalog, drafts), semantic_tools(catalog)[1]],
+                before_agent_callback=start_step_count,
                 before_model_callback=answer_on_last_step,
             )
-            tools.append(AgentTool(agent=self.designer))
+            sub_agents.append(self.designer)
         self.analyst = LlmAgent(
             name="analyst",
             model=model,
             description="Answers business questions with the official metrics.",
             instruction=lambda _ctx: PROMPT + "\n\n# Metrics\n\n" + catalog.describe(),
-            tools=tools,
+            tools=semantic_tools(catalog),
+            sub_agents=sub_agents,
+            before_agent_callback=start_step_count,
             before_model_callback=answer_on_last_step,
         )
         self.sessions = InMemorySessionService()
         self.runners = {"semantic": self._runner(App(name=APP, root_agent=self.analyst))}
-        if self.explorer is not None:
+        if explorer is not None:
+            # the chat's "BigQuery data agent" engine talks to its own explorer, as a root agent
+            self.explorer = explorer()
             self.runners["bigquery"] = self._runner(App(name=APP + "_explorer", root_agent=self.explorer))
 
     def _runner(self, app: App) -> Runner:
@@ -287,7 +314,12 @@ class Agents:
                 "delegated": False,
                 "drafts": [],
             },  # fresh provenance for this question
-            run_config=RunConfig(max_llm_calls=3 * MAX_STEPS),  # a hard stop above both agents,
+            run_config=RunConfig(
+                max_llm_calls=3 * MAX_STEPS,  # a hard stop above all the agents
+                # the data agent tool is synchronous: run it in a thread, so one
+                # exploratory question does not freeze every other chart and chat
+                tool_thread_pool_config=ToolThreadPoolConfig(max_workers=8),
+            ),
         ):
             if event.is_final_response() and event.content and event.content.parts:
                 final = "".join(p.text or "" for p in event.content.parts if not p.thought)

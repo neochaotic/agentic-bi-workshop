@@ -50,7 +50,12 @@ class BigQuery:
             query_parameters=[bq.ArrayQueryParameter(name, typ, values) for name, typ, values in q.params],
         )
         job = self.client.query(q.sql, job_config=cfg)
-        rows = [[_plain(v) for v in row.values()] for row in job.result(timeout=self.timeout)]
+        try:
+            result = job.result(timeout=self.timeout)
+        except Exception:
+            job.cancel()  # stop waiting and stop the job, so it is not billed further
+            raise
+        rows = [[_plain(v) for v in row.values()] for row in result]
         return Result(columns=q.columns, rows=rows, bytes_processed=job.total_bytes_processed or 0)
 
 

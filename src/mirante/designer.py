@@ -56,6 +56,13 @@ def check(text: str, catalog: Catalog, id_: str = "draft") -> tuple[Dashboard | 
         d.validate_against(catalog.models)
     except ValueError as e:
         return None, [str(e)]
+    defaults = {f.dimension: f.default for f in d.filters if f.default}
+    for i, c in enumerate(d.charts):  # with the filters' defaults too, as the page first opens it
+        m = catalog.model(c.model)
+        try:
+            m.compile(c.request(defaults, m))
+        except ValueError as e:
+            return None, [f"charts[{i}] with the default filters: {e}"]
     return d, []
 
 

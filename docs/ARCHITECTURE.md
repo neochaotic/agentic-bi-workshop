@@ -39,8 +39,8 @@ flowchart LR
   web -- "chat" --> analyst
   adkweb --> analyst
   analyst --> tools --> sem
-  analyst -- "AgentTool: questions no metric answers" --> explorer
-  analyst -- "AgentTool: 'build a dashboard'" --> designer
+  analyst -- "sub-agent: questions no metric answers" --> explorer
+  analyst -- "sub-agent: 'build a dashboard'" --> designer
   designer -- "check + save" --> drafts
   explorer -- "DataAgentToolset: ask_data_agent" --> da
   mcpc --> mcp --> tools
@@ -199,7 +199,8 @@ in Q3 2026.
 ## Where A2A would fit
 
 The analyst, explorer and designer run in one process and call each other as
-`AgentTool`s: no network, one trace. A2A is for an agent that lives in another
+single-turn sub-agents (`mode="single_turn"`, the pattern ADK recommends over
+wrapping an agent in `AgentTool`): no network, one session, one trace. A2A is for an agent that lives in another
 service or team. The natural use here is the other direction: expose the
 analyst with ADK's `to_a2a()` so an outside orchestrator can ask it retail
 questions. That is a possible bonus module, not part of the lab.

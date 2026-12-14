@@ -18,9 +18,7 @@ class Script(BaseLlm):
 
     async def generate_content_async(self, llm_request, stream=False):
         self.seen.append(llm_request)
-        agent = (
-            "explorer" if "BigQuery data agent" in str(llm_request.config.system_instruction) else "analyst"
-        )
+        agent = "explorer" if "You explore" in str(llm_request.config.system_instruction) else "analyst"
         yield LlmResponse(content=self.steps[agent].pop(0))
 
 
@@ -188,3 +186,39 @@ async def test_designer_drafts_a_dashboard_for_the_analyst(catalog, tmp_path):
     assert ans.drafts == ["returns_overview"] and catalog.dashboards["returns_overview"].draft
     errors = next(r.response for r in responses(llm, 2) if r.name == "check_dashboard")["errors"]
     assert "charts[0].type" in errors[0]  # the designer saw what to fix
+
+
+def test_each_agent_has_its_own_step_budget():
+    from types import SimpleNamespace
+
+    from mirante.agent import answer_on_last_step, start_step_count
+
+    state: dict = {}
+    analyst = SimpleNamespace(agent_name="analyst", state=state)
+    designer = SimpleNamespace(agent_name="designer", state=state)
+
+    def request():
+        return SimpleNamespace(config=SimpleNamespace(tools=["t"]), tools_dict={"t": 1}, contents=[])
+
+    start_step_count(analyst)
+    for _ in range(MAX_STEPS - 1):
+        answer_on_last_step(analyst, request())
+    start_step_count(designer)  # the designer starts at zero, not where the analyst is
+    r = request()
+    answer_on_last_step(designer, r)
+    assert r.config.tools == ["t"]
+    r = request()
+    answer_on_last_step(analyst, r)  # the analyst's own last step
+    assert r.config.tools is None
+
+
+async def test_bigquery_errors_go_back_to_the_model(catalog, monkeypatch):
+    from mirante.agent import semantic_tools
+
+    async def boom(_req):
+        raise RuntimeError("Query exceeded limit for bytes billed")
+
+    monkeypatch.setattr(catalog, "query", boom)
+    query_metrics = semantic_tools(catalog)[0].func
+    got = await query_metrics(metrics=["orders"], tool_context=None)
+    assert "bytes billed" in got["error"]

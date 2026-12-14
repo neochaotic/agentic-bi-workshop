@@ -76,7 +76,7 @@ online orders delivered to the South in Q3 2026.
   writes its own SQL, guided by the descriptions, the glossary and the verified
   queries compiled from the same metrics. It uses ADK's own `DataAgentToolset`,
   pinned to the one data agent `mirante dw agent` created.
-- With the data agent on, the analyst calls the explorer (as an `AgentTool`)
+- With the data agent on, the analyst calls the explorer (a single-turn sub-agent, which ADK exposes as a tool)
   only for questions the metrics cannot answer: a single product, order or
   customer, a column that is not a metric. The chat marks those answers
   *exploratory* and shows the SQL each agent ran. The chat's engine switch can
