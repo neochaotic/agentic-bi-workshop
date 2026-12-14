@@ -79,7 +79,8 @@ tables:
       order_id: Order id. An order has one or more lines.
       line_number: Line number within the order.
       date_key: Day of the sale. Partition column.
-      sold_at: Moment of the sale (America/Sao_Paulo).
+      sold_at: "Moment of the sale, a TIMESTAMP in UTC. For the local hour of the sale use sold_hour_local (or EXTRACT(HOUR FROM sold_at AT TIME ZONE 'America/Sao_Paulo'))."
+      sold_hour_local: Hour of the day of the sale in Brazil (America/Sao_Paulo), 0 to 23. Use it for questions about the time of day.
       store_id: Store or online channel that sold it.
       customer_id: Loyalty customer, or null for an anonymous store purchase.
       product_id: Product sold.

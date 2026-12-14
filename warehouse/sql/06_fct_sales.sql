@@ -117,6 +117,8 @@ SELECT
   line_number,
   date_key,
   sold_at,
+  -- the local hour, so nobody has to remember that a TIMESTAMP is in UTC
+  EXTRACT(HOUR FROM sold_at AT TIME ZONE 'America/Sao_Paulo') AS sold_hour_local,
   store_id,
   customer_id,
   product_id,
