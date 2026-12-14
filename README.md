@@ -28,6 +28,9 @@ BigQuery                 dataset workshop_dw
 
 ## Run it
 
+**Workshop participants:** follow [docs/LAB.md](docs/LAB.md), a step-by-step lab
+for Cloud Shell, from an empty Google Cloud project to the agents and back.
+
 You need Python 3.14+ with [uv](https://docs.astral.sh/uv/) and Node 22+. The backend is FastAPI.
 
 **Without a cloud account** (made-up numbers):

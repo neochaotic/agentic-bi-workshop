@@ -6,6 +6,7 @@
     mirante dw agent      create or update the BigQuery data agent (tables, glossary, verified queries)
     mirante dw all        all of the above, in order
     mirante dw cost       show how much the dataset stores and what the build billed
+    mirante dw clean --yes  delete the data agent, the glossary and the dataset
 
 Needs GOOGLE_CLOUD_PROJECT and Application Default Credentials. Everything is
 idempotent: run it again and you get the same warehouse.
@@ -87,6 +88,12 @@ def build(s: Settings) -> None:
             f"  {table:<22} {rows:>12,} rows  {time.monotonic() - t0:5.1f}s  {_gib(job.total_bytes_billed)} billed"
         )
     log(f"build billed {_gib(billed)} (about US$ {billed / 2**40 * USD_PER_TIB:.2f} on demand)")
+    # CREATE OR REPLACE drops column descriptions, so write them again.
+    describe(s)
+
+
+def _clock(seconds: float) -> str:
+    return f"{int(seconds // 60)}:{int(seconds % 60):02d}"
 
 
 def _gib(n: int | None) -> str:
@@ -320,6 +327,50 @@ def create_agent(s: Settings) -> str:
     return name
 
 
+# --- clean -------------------------------------------------------------------
+
+
+def clean(s: Settings) -> None:
+    """Deletes what `all` created, in reverse order. Missing pieces are skipped."""
+    from google.api_core.exceptions import NotFound
+    from google.cloud import bigquery
+    from google.cloud import dataplex_v1 as dp
+    from google.cloud import geminidataanalytics_v1 as gda
+
+    def gone(what: str, fn, *args, **kw) -> None:
+        try:
+            r = fn(*args, **kw)
+            if hasattr(r, "result"):
+                r.result()
+            log(f"  deleted {what}")
+        except NotFound:
+            log(f"  {what}: not found")
+
+    gone(
+        f"data agent {AGENT_ID}",
+        gda.DataAgentServiceClient().delete_data_agent,
+        name=f"projects/{s.project}/locations/{s.agent_location}/dataAgents/{AGENT_ID}",
+    )
+    spec = glossary()
+    number = _project_number(s)
+    gname = f"projects/{number}/locations/{s.glossary_location}/glossaries/{spec['glossary']['id']}"
+    group = f"projects/{number}/locations/{s.catalog_location}/entryGroups/@bigquery"
+    catalog, client = dp.CatalogServiceClient(), dp.BusinessGlossaryServiceClient()
+    for tid, t in spec["terms"].items():
+        for target in t.get("links", []):
+            table, column = target.split(".")
+            name = f"{group}/entryLinks/{_slug(f'{tid}-{table}-{column}')}"
+            gone(f"link {tid} -> {target}", catalog.delete_entry_link, name=name)
+        gone(f"term {tid}", client.delete_glossary_term, name=f"{gname}/terms/{tid}")
+    for cid in spec["categories"]:
+        gone(f"category {cid}", client.delete_glossary_category, name=f"{gname}/categories/{cid}")
+    gone(f"glossary {spec['glossary']['id']}", client.delete_glossary, name=gname)
+    bigquery.Client(project=s.project).delete_dataset(
+        f"{s.project}.{s.dataset}", delete_contents=True, not_found_ok=True
+    )
+    log(f"  deleted dataset {s.project}.{s.dataset}")
+
+
 # --- cost ---------------------------------------------------------------------
 
 
@@ -344,9 +395,18 @@ def main(args: list[str]) -> None:
         "agent": create_agent,
         "cost": cost,
     }
+    if args and args[0] == "clean":
+        if "--yes" not in args:
+            raise SystemExit(
+                "this deletes the data agent, the glossary and the dataset: run `mirante dw clean --yes`"
+            )
+        clean(Settings())
+        return
     if not args or args[0] not in [*steps, "all"]:
         raise SystemExit(__doc__)
     s = Settings()
-    for step in ["build", "describe", "glossary", "agent", "cost"] if args[0] == "all" else [args[0]]:
+    for step in ["build", "glossary", "agent", "cost"] if args[0] == "all" else [args[0]]:
+        t0 = time.monotonic()
         log(f"== {step}")
         steps[step](s)
+        log(f"== {step} done in {_clock(time.monotonic() - t0)}")
