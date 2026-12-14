@@ -39,8 +39,8 @@ for about 20 minutes: the agents answering in Task 15 and the Cloud Run build
 in Task 20 take most of it.
 
 **What it costs**, per participant: building the warehouse bills about
-1.2 GiB of queries and stores about 2 GiB (US$ 0.04 a month). Using it reads
-more: opening the sales dashboard reads about 5 GB, and each agent answer
+1.4 GiB of queries and stores about 2.5 GiB (US$ 0.05 a month). Using it reads
+more: opening the sales dashboard reads about 2 GB, and each agent answer
 0.1 to 4 GB, so the whole lab reads 20 to 50 GB. BigQuery's first TiB each
 month is free per billing account, and after that it is US$ 6.25 per TiB, so a
 class of 30 sharing one billing account spends a few dollars at most. Gemini
@@ -289,7 +289,7 @@ uv run mirante dw build
 | fct_inventory_weekly | 1,529,220 |
 | fct_nps | 163,738 |
 
-It also prints what it billed (about 1.2 GiB) and writes the table and column
+It also prints what it billed (about 1.4 GiB) and writes the table and column
 descriptions from `warehouse/schema.yaml`. Running it again rebuilds exactly
 the same tables.
 
@@ -328,7 +328,7 @@ table and column, from `warehouse/schema.yaml`.
 
 ### Task 11. Create the business glossary in Knowledge Catalog
 
-⏱ about 2 min · commands: about 25 s
+⏱ about 3 min · commands: about 1:15
 
 ```bash
 source ~/mirante.env
@@ -397,7 +397,7 @@ cd ~/agentic-bi-workshop
 uv run mirante dw cost
 ```
 
-**Check:** it stores about 2 GiB, a few cents a month.
+**Check:** it stores about 2.5 GiB, a few cents a month.
 
 **What you just did:** gave the warehouse its business meaning. The glossary
 in Knowledge Catalog (from `warehouse/glossary.yaml`) says what each term is
@@ -592,7 +592,7 @@ done
 
 ### Task 20. Deploy to Cloud Run
 
-⏱ about 5 min · commands: about 2:30 (the image build on Cloud Build is about 1:30)
+⏱ about 5 min · commands: about 2:30 (the image build on Cloud Build is about 1:30); the first deploy in a new project takes up to 8 min, while gcloud creates the image repository and the source bucket
 
 ```bash
 source ~/mirante.env
@@ -671,12 +671,14 @@ gcloud artifacts repositories delete cloud-run-source-deploy --location "$REGION
 gcloud iam service-accounts delete "$RUN_SA" --quiet
 gcloud iam service-accounts delete "$BUILD_SA" --quiet
 uv run mirante dw clean --yes
-bq ls "$PROJECT_ID:$MIRANTE_DATASET" 2>&1 | tail -1
+bq show "$PROJECT_ID:$MIRANTE_DATASET" >/dev/null 2>&1 && echo "dataset still there" || echo "dataset deleted"
 ```
 
 **Check:** each command says it deleted its item (or that it was not found,
 if you skipped a task), `dw clean` lists the data agent, links, terms,
-categories, glossary and dataset, and `bq ls` says the dataset was not found.
+categories, glossary and dataset, and the last line says `dataset deleted`.
+Many lines `related ...: not found` are expected: deleting a term already
+removes its links to related terms.
 
 Cloud Build also left the uploaded source in a Cloud Storage bucket, a few
 MB. It is only in this project; to delete it too:
