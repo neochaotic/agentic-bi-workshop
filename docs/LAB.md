@@ -494,7 +494,7 @@ roles the app needs.
 
 ### Task 18. Turn on the deploy APIs and pick a region
 
-⏱ about 2 min · commands: about 1 min
+⏱ about 2 min · commands: a few seconds (a new project: about 1 min)
 
 ```bash
 source ~/mirante.env
@@ -510,7 +510,7 @@ gcloud services list --enabled --format='value(config.name)' | grep -E '^(run|cl
 
 ### Task 19. Create the service accounts
 
-⏱ about 2 min · commands: about 1 min (it waits for the new accounts)
+⏱ about 2 min · commands: about 0:45 (it waits 15 s for the new accounts)
 
 Two accounts, each with only what it needs: `mirante-build` builds the
 container, `mirante-run` is the identity of the running app.
@@ -528,7 +528,7 @@ sleep 15  # a new service account takes a few seconds to be usable
 grant() {  # grant <account> <role>, retried while the account settles
   for i in 1 2 3 4 5; do
     gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$1" --role="$2" \
-      --condition=None --quiet >/dev/null && echo "ok  $2" && return
+      --condition=None --quiet >/dev/null 2>&1 && echo "ok  $2" && return
     sleep 10
   done
   echo "FAILED  $2"
@@ -553,7 +553,7 @@ done
 
 ### Task 20. Deploy to Cloud Run
 
-⏱ about 8 min · commands: TO MEASURE
+⏱ about 5 min · commands: about 2:30 (the image build on Cloud Build is about 1:30)
 
 ```bash
 source ~/mirante.env
@@ -585,7 +585,7 @@ Why these settings:
 
 ### Task 21. Open the deployed app
 
-⏱ about 4 min · commands: the proxy starts in seconds
+⏱ about 4 min · commands: the proxy starts in seconds; answers take 25 to 45 s
 
 The service is private, so open it through a proxy that signs you in:
 
