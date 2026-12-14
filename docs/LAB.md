@@ -291,14 +291,14 @@ source ~/mirante.env
 cat >> ~/mirante.env <<'EOF'
 export GOOGLE_GENAI_USE_VERTEXAI=true
 export GOOGLE_CLOUD_LOCATION=global
-export MIRANTE_AGENT_MODEL=gemini-3.8-flash
+export MIRANTE_AGENT_MODEL=gemini-4-hydrogen
 EOF
 source ~/mirante.env
 cd ~/agentic-bi-workshop
 make run
 ```
 
-**Check:** the first line says `source=bigquery  agent=gemini-3.8-flash  data_agent=on`.
+**Check:** the first line says `source=bigquery  agent=gemini-4-hydrogen  data_agent=on`.
 Open **Web Preview** › **Preview on port 8080** again: the numbers are now the
 real ones from BigQuery, and the chat dot is green.
 
@@ -316,7 +316,7 @@ with the expected answer:
 | Is Fashion returned more online than in stores? | Yes, about 19% against 6% |
 | What is out of stock in Recife? | Electronics, from June 2026 |
 | Why did NPS drop in Q3 2026? | Online orders delivered to the South, about Delivery |
-| What are the 5 best-selling products in Recife in 2026? | A list marked **exploratory**: the analyst asked the data agent, because no metric answers it |
+| Why do customers return Fashion bought online? | Mostly the wrong size, marked **exploratory**: no metric has the return reason, so the analyst asked the data agent |
 
 Under each answer, **See the SQL** shows exactly what ran. Then switch to
 **BigQuery data agent** and ask the same questions: it writes its own SQL,

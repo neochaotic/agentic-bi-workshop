@@ -18,8 +18,15 @@ dimensions:
   month: {label: Month, sql: d.year_month}
   channel: {label: Channel, sql: st.channel}
   store: {label: Store, sql: st.store_name}
-  region: {label: Store region, sql: st.region}
-  customer_region: {label: Customer region, sql: c.region}
+  region:
+    label: Store region
+    sql: st.region
+    description: Region of the store that made the sale. It is "Online" for the website and the app; for where the customer lives, use customer_region.
+  customer_region:
+    label: Customer region
+    sql: c.region
+    description: Region where the customer who answered lives, which is where online orders are delivered. Use it for delivery problems.
+    synonyms: [região do cliente, região de entrega, delivery region]
   loyalty_tier: {label: Loyalty tier, sql: c.loyalty_tier}
   topic: {label: Main topic, sql: n.main_topic, synonyms: [motivo, assunto]}
 

@@ -7,7 +7,7 @@ from mirante.__main__ import build_catalog
 from mirante.agent import Agents
 
 agents = Agents(
-    os.getenv("MIRANTE_AGENT_MODEL", "gemini-3.8-flash"),
+    os.getenv("MIRANTE_AGENT_MODEL", "gemini-4-hydrogen"),
     build_catalog("models", "dashboards"),
     os.getenv("MIRANTE_DATA_AGENT"),
 )

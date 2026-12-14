@@ -33,7 +33,8 @@ export function buildOption(chart: Chart, model: Model, res: QueryResult, colors
   const categoryAxis = {
     type: "category" as const,
     data: horizontal ? [...categories].reverse() : categories,
-    axisLabel: { color: colors.text, interval: 0, hideOverlap: false }, // every category gets its label
+    // bars: every category gets its label; lines (time): skip labels that would overlap
+    axisLabel: horizontal ? { color: colors.text, interval: 0 } : { color: colors.text, hideOverlap: true },
     axisLine: { lineStyle: { color: colors.border } },
     axisTick: { show: false },
   };

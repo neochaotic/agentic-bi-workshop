@@ -35,7 +35,7 @@ dimensions:
   subcategory: {label: Subcategory, sql: p.subcategory}
   brand: {label: Brand, sql: p.brand, synonyms: [marca]}
   product: {label: Product, sql: p.product_name}
-  customer_region: {label: Customer region, sql: "IFNULL(c.region, 'Anonymous')", description: Home region of the customer.}
+  customer_region: {label: Customer region, sql: "IFNULL(c.region, 'Anonymous')", description: "Home region of the customer, where online orders are delivered. Use it for delivery questions; region is the store."}
   loyalty_tier: {label: Loyalty tier, sql: "IFNULL(c.loyalty_tier, 'Anonymous')"}
   age_band: {label: Age band, sql: "IFNULL(c.age_band, 'Anonymous')"}
   promotion: {label: Promotion, sql: "IFNULL(pr.promotion_name, 'No promotion')", synonyms: [promoção, campanha]}

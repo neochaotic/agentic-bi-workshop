@@ -16,7 +16,9 @@ export function App() {
     const all = await api.dashboards();
     setList(all);
     if (all.length === 0) throw new Error("No dashboards found in dashboards/");
-    const d = await api.dashboard(id && all.some((x) => x.id === id) ? id : all[0].id);
+    const wanted = id ?? decodeURIComponent(location.hash.slice(1));
+    const d = await api.dashboard(all.some((x) => x.id === wanted) ? wanted : all[0].id);
+    history.replaceState(null, "", `#${d.id}`); // a link to the page opens this dashboard
     setDash(d);
     setAskChart(null);
     setFilters(Object.fromEntries(d.filters.map((f) => [f.dimension, f.default ?? []])));

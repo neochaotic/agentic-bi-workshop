@@ -87,7 +87,7 @@ Turn the semantic agent on with a Gemini API key from Google AI Studio:
 
 ```bash
 export GEMINI_API_KEY=<your-key>
-export MIRANTE_AGENT_MODEL=gemini-3.8-flash
+export MIRANTE_AGENT_MODEL=gemini-4-hydrogen
 make run             # or: make sample
 ```
 
