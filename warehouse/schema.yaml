@@ -73,7 +73,7 @@ tables:
 
   fct_sales:
     description: >-
-      One row per order line (about 15 million rows), partitioned by date_key. Amounts in BRL.
+      One row per order line (about 17.5 million rows), partitioned by date_key. Amounts in BRL.
       Returns are recorded on the line they refer to (returned_quantity, refund_amount).
     columns:
       order_id: Order id. An order has one or more lines.

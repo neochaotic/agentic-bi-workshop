@@ -12,7 +12,7 @@ with a check, so you can tell it worked before you move on.
 |---|---|
 | 1. Project | a Google Cloud project with billing, the APIs and your sign-in |
 | 2. Code | the workshop app, running on made-up data |
-| 3. Warehouse | 8 tables and about 14 million sales lines in BigQuery |
+| 3. Warehouse | 8 tables and about 17 million sales lines in BigQuery |
 | 4. Knowledge | descriptions, a business glossary and a BigQuery data agent |
 | 5. Agents | the app on real data, with the ADK agents |
 | 6. Clean up | everything deleted |
@@ -209,9 +209,9 @@ uv run mirante dw build
 | dim_product | 1,500 |
 | dim_customer | 400,000 |
 | dim_promotion | 18 |
-| fct_sales | 14,362,073 |
+| fct_sales | 17,504,986 |
 | fct_inventory_weekly | 1,529,220 |
-| fct_nps | about 150,000 |
+| fct_nps | 163,738 |
 
 It also prints what it billed (about 1 GiB) and writes the table and column
 descriptions from `warehouse/schema.yaml`.
@@ -231,7 +231,7 @@ GROUP BY 1 ORDER BY 2 DESC"
 ```
 
 **Check:** eight tables, and growth (January to November 2026 against the same
-months of 2025) of about 0.35 for App, 0.21 for Website and 0.03 for Store.
+months of 2025) of about 0.38 for App, 0.23 for Website and 0.05 for Store.
 
 Open BigQuery Studio in the console, find `workshop_dw` and open `fct_sales`:
 the **Schema** tab shows a description for every column.
@@ -317,7 +317,7 @@ with the expected answer:
 
 | Question | What you should see |
 |---|---|
-| Which channel grows the fastest? | App, about +35% |
+| Which channel grows the fastest? | App, about +38% |
 | Did the Home Mega Sale pay off? | No: revenue went up, but the margin turned negative |
 | Is Fashion returned more online than in stores? | Yes, about 19% against 6% |
 | What is out of stock in Recife? | Electronics, from June 2026 |

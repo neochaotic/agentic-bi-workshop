@@ -144,7 +144,7 @@ def _slug(text: str) -> str:
 
 
 def create_glossary(s: Settings) -> None:
-    from google.api_core.exceptions import AlreadyExists
+    from google.api_core.exceptions import AlreadyExists, InvalidArgument
     from google.cloud import dataplex_v1 as dp
 
     spec = glossary()
@@ -172,6 +172,9 @@ def create_glossary(s: Settings) -> None:
             )
         except AlreadyExists:
             pass
+        except InvalidArgument as e:  # the glossary API answers 400, not 409, for an existing category
+            if "already exists" not in str(e):
+                raise
 
     for tid, t in spec["terms"].items():
         description = t["description"]
@@ -183,7 +186,12 @@ def create_glossary(s: Settings) -> None:
             parent=f"{gname}/categories/{t['category']}",
         )
         try:
-            client.create_glossary_term(parent=gname, term_id=tid, term=term)
+            try:
+                client.create_glossary_term(parent=gname, term_id=tid, term=term)
+            except InvalidArgument as e:  # 400 "already exists" for an existing term
+                if "already exists" not in str(e):
+                    raise
+                raise AlreadyExists(str(e)) from None
         except AlreadyExists:
             term.name = f"{gname}/terms/{tid}"
             client.update_glossary_term(
