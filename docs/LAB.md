@@ -260,11 +260,17 @@ The terms come from `warehouse/glossary.yaml`.
 source ~/mirante.env
 cd ~/agentic-bi-workshop
 uv run mirante dw agent
-echo "export MIRANTE_DATA_AGENT=projects/$PROJECT_ID/locations/global/dataAgents/retail-workshop" >> ~/mirante.env
+echo "export MIRANTE_DATA_AGENT=$(uv run mirante dw agent-name)" >> ~/mirante.env
+tail -1 ~/mirante.env
 ```
 
 **Check:** it prints `created data agent` (or `updated`, if you run it again)
-and `8 verified queries, 11 glossary terms`.
+and `8 verified queries, 11 glossary terms`, and the last line is
+`export MIRANTE_DATA_AGENT=projects/.../dataAgents/retail-workshop`.
+
+A deleted data agent keeps its id for 30 days. If you run the lab again after
+Task 18, the new agent gets the next free id (`retail-workshop-2`), and
+`dw agent-name` prints whichever one is live.
 
 The data agent gets the tables, their descriptions, the glossary terms and
 verified queries compiled from the same metrics as the dashboards. In the
@@ -316,7 +322,7 @@ with the expected answer:
 | Is Fashion returned more online than in stores? | Yes, about 19% against 6% |
 | What is out of stock in Recife? | Electronics, from June 2026 |
 | Why did NPS drop in Q3 2026? | Online orders delivered to the South, about Delivery |
-| Why do customers return Fashion bought online? | Mostly the wrong size, marked **exploratory**: no metric has the return reason, so the analyst asked the data agent |
+| At what time of day do people buy in the physical stores? | Mostly in the afternoon, with a peak around 15h to 16h, marked **exploratory**: no metric has the time of sale, so the analyst asked the data agent. This one takes a minute or two. |
 
 Under each answer, **See the SQL** shows exactly what ran. Then switch to
 **BigQuery data agent** and ask the same questions: it writes its own SQL,

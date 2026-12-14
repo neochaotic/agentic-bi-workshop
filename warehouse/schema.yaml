@@ -30,7 +30,7 @@ tables:
       store_format: Street, Mall or Online.
       city: City of a physical store; null online.
       state: Brazilian state (UF) of a physical store; null online.
-      region: Brazilian region (Southeast, South, Northeast, Center-West, North) or Online.
+      region: "Region of the STORE: Southeast, South, Northeast, Center-West, North, or Online for the website and app. For where a customer lives or an online order is delivered, use dim_customer.region."
       size_m2: Sales floor area in square meters; null online.
       opened_date: Date the store or channel opened.
       traffic_factor: Relative traffic used by the data generator. Not a business measure.
@@ -54,7 +54,7 @@ tables:
       customer_id: Customer id.
       city: Home city.
       state: Home state (UF).
-      region: Home region of Brazil.
+      region: "Region where the CUSTOMER lives, which is where online orders are delivered. Use it for delivery questions; dim_store.region is the store."
       age_band: Age group.
       loyalty_tier: Basic, Silver, Gold or Platinum.
       signup_date: Date the customer joined the loyalty program.

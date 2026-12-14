@@ -84,3 +84,12 @@ def test_api_lists_publishes_and_discards_drafts(catalog, drafts):
         assert c.delete("/api/dashboards/returns_two").status_code == 200
         assert c.delete("/api/dashboards/sales").status_code == 409  # only drafts can be discarded
         assert {d["id"] for d in c.get("/api/dashboards").json()} == {"sales", "returns_overview"}
+
+
+def test_one_axis_charts_need_one_format(catalog):
+    text = GOOD.replace(
+        "metrics: [return_rate]\n    dimensions: [category]",
+        "metrics: [return_rate, refunds]\n    dimensions: [category]",
+    )
+    d, errors = check(text, catalog)
+    assert d is None and "one format" in errors[0]

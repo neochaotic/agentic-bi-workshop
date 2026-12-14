@@ -27,7 +27,8 @@ month_cat AS (
 ),
 cat_ranges AS (
   SELECT m, online, ci,
-    SUM(weight) OVER (PARTITION BY m, online ORDER BY ci ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) / SUM(weight) OVER (PARTITION BY m, online) AS lo,
+    -- the first category starts at 0 (a window over no rows is NULL, not 0)
+    IFNULL(SUM(weight) OVER (PARTITION BY m, online ORDER BY ci ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) / SUM(weight) OVER (PARTITION BY m, online) AS lo,
     SUM(weight) OVER (PARTITION BY m, online ORDER BY ci) / SUM(weight) OVER (PARTITION BY m, online) AS hi
   FROM month_cat
 ),

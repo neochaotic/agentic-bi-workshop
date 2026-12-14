@@ -177,7 +177,8 @@ def record_data_agent(
         if not isinstance(step, dict):
             continue
         sql = (step.get("data") or {}).get("generatedSql") or sql
-        if got := step.get("Data Retrieved"):
+        got = step.get("Data Retrieved")
+        if isinstance(got, dict):  # it can also be a plain text note
             columns, rows = got.get("headers") or [], got.get("rows") or []
     if sql:
         res = QueryResult(

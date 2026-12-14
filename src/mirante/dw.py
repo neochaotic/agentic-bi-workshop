@@ -6,6 +6,7 @@
     mirante dw agent      create or update the BigQuery data agent (tables, glossary, verified queries)
     mirante dw all        all of the above, in order
     mirante dw cost       show how much the dataset stores and what the build billed
+    mirante dw agent-name print the name of the live data agent (for MIRANTE_DATA_AGENT)
     mirante dw clean --yes  delete the data agent, the glossary and the dataset
 
 Needs GOOGLE_CLOUD_PROJECT and Application Default Credentials. Everything is
@@ -265,14 +266,40 @@ def agent_instruction(catalog) -> str:
         "(48 stores, a website and an app), with data from January 2024 to November 2026. Amounts are in BRL.\n"
         "Compute metrics exactly as the verified queries do; these are the official definitions:\n"
         + "\n".join(metrics)
+        + "\nThere are two regions: dim_store.region is where the store is (Online for the website and "
+        "app), dim_customer.region is where the customer lives and online orders are delivered. For "
+        "delivery or online questions, group by the customer's region."
         + "\nPhysical stores have store_id >= 100. 2026 has data only until November: compare it with "
         "January to November of 2025. Answer in the language of the question, briefly, and say which "
         "metrics, period and filters you used."
     )
 
 
+def _agent_ids(client, parent: str) -> tuple[list[str], set[str]]:
+    """Our data agents in `parent`: (live names, every id taken). A deleted data agent
+    keeps its id for 30 days (soft delete), so after `clean` the next one needs a new id."""
+    from google.cloud import geminidataanalytics_v1 as gda
+
+    live, taken = [], set()
+    for a in client.list_data_agents(request=gda.ListDataAgentsRequest(parent=parent, show_deleted=True)):
+        id_ = a.name.rsplit("/", 1)[1]
+        if id_ == AGENT_ID or id_.startswith(AGENT_ID + "-"):
+            taken.add(id_)
+            if not a.delete_time:
+                live.append(a.name)
+    return live, taken
+
+
+def agent_name(s: Settings) -> None:
+    from google.cloud import geminidataanalytics_v1 as gda
+
+    live, _ = _agent_ids(gda.DataAgentServiceClient(), f"projects/{s.project}/locations/{s.agent_location}")
+    if not live:
+        raise SystemExit("no data agent yet: run `mirante dw agent`")
+    print(live[0])  # stdout, so a shell can capture it
+
+
 def create_agent(s: Settings) -> str:
-    from google.api_core.exceptions import AlreadyExists
     from google.cloud import geminidataanalytics_v1 as gda
 
     from .__main__ import build_catalog
@@ -311,17 +338,22 @@ def create_agent(s: Settings) -> str:
     )
     client = gda.DataAgentServiceClient()
     parent = f"projects/{s.project}/locations/{s.agent_location}"
-    name = f"{parent}/dataAgents/{AGENT_ID}"
-    try:
-        client.create_data_agent(parent=parent, data_agent_id=AGENT_ID, data_agent=agent).result()
-        log(f"  created data agent {name}")
-    except AlreadyExists:
-        agent.name = name
+    live, taken = _agent_ids(client, parent)
+    if live:
+        name = agent.name = live[0]
         client.update_data_agent(
             data_agent=agent,
             update_mask={"paths": ["display_name", "description", "labels", "data_analytics_agent"]},
         ).result()
         log(f"  updated data agent {name}")
+    else:
+        agent_id, n = AGENT_ID, 1
+        while agent_id in taken:  # a deleted agent keeps its id for 30 days
+            n += 1
+            agent_id = f"{AGENT_ID}-{n}"
+        name = f"{parent}/dataAgents/{agent_id}"
+        client.create_data_agent(parent=parent, data_agent_id=agent_id, data_agent=agent).result()
+        log(f"  created data agent {name}")
     log(f"  {len(context.example_queries)} verified queries, {len(context.glossary_terms)} glossary terms")
     log(f"  use it in the app: export MIRANTE_DATA_AGENT={name}")
     return name
@@ -346,11 +378,12 @@ def clean(s: Settings) -> None:
         except NotFound:
             log(f"  {what}: not found")
 
-    gone(
-        f"data agent {AGENT_ID}",
-        gda.DataAgentServiceClient().delete_data_agent,
-        name=f"projects/{s.project}/locations/{s.agent_location}/dataAgents/{AGENT_ID}",
-    )
+    agents = gda.DataAgentServiceClient()
+    live, _ = _agent_ids(agents, f"projects/{s.project}/locations/{s.agent_location}")
+    for name in live:
+        gone(f"data agent {name.rsplit('/', 1)[1]}", agents.delete_data_agent, name=name)
+    if not live:
+        log(f"  data agent {AGENT_ID}: not found")
     spec = glossary()
     number = _project_number(s)
     gname = f"projects/{number}/locations/{s.glossary_location}/glossaries/{spec['glossary']['id']}"
@@ -395,6 +428,9 @@ def main(args: list[str]) -> None:
         "agent": create_agent,
         "cost": cost,
     }
+    if args and args[0] == "agent-name":
+        agent_name(Settings())
+        return
     if args and args[0] == "clean":
         if "--yes" not in args:
             raise SystemExit(

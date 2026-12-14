@@ -40,6 +40,7 @@ dimensions:
   age_band: {label: Age band, sql: "IFNULL(c.age_band, 'Anonymous')"}
   promotion: {label: Promotion, sql: "IFNULL(pr.promotion_name, 'No promotion')", synonyms: [promoção, campanha]}
   payment_method: {label: Payment method, sql: s.payment_method}
+  return_reason: {label: Return reason, sql: "IFNULL(s.return_reason, 'Not returned')", description: "Why a line was returned: Wrong size, Defective or Changed mind. Not returned for lines kept.", synonyms: [motivo da devolução, motivo]}
 
 metrics:
   net_revenue:

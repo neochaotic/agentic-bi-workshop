@@ -68,7 +68,7 @@ export function Chat({ info, questions, dashboard, filters, chart, onClearChart,
         {!enabled && (
           <p className="muted small">
             {engine === "semantic"
-              ? <>This agent is off. Set <code>MIRANTE_AGENT_MODEL</code> and a Gemini key, then restart.</>
+              ? <>This agent is off. Set <code>MIRANTE_AGENT_MODEL</code> and a Gemini key or Vertex AI, then restart.</>
               : <>The data agent is off. Run <code>mirante dw agent</code> and set <code>MIRANTE_DATA_AGENT</code>, then restart.</>}
           </p>
         )}

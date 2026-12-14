@@ -85,6 +85,13 @@ class Dashboard(BaseModel):
                 c.width = 12
             if c.type in ("bar", "line") and len(c.dimensions) != 1:
                 raise ValueError(f"{where}: a {c.type} chart needs exactly one dimension")
+            if c.type in ("bar", "line"):
+                formats = {m.metrics[x].format for x in c.metrics if x in m.metrics}
+                if len(formats) > 1:
+                    raise ValueError(
+                        f"{where}: a {c.type} chart has one axis, so its metrics need one format; "
+                        f"got {', '.join(sorted(formats))}: split it into two charts"
+                    )
             try:
                 m.compile(c.request())
             except ValueError as e:
