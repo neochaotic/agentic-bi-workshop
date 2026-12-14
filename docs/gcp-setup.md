@@ -1,12 +1,16 @@
 # Google Cloud setup
 
 Copy and paste these commands in Cloud Shell or a terminal with `gcloud`.
-There are two ways to run the workshop:
+[LAB.md](LAB.md) already runs all of this, step by step. This page is the
+reference: what each API and role is for. There are two ways to run the
+workshop:
 
-* **Shared project** (recommended for a class): the instructor sets up one
-  project and builds the warehouse once; participants only get read and chat
-  access.
-* **Own project**: each participant does every step in their own project.
+* **Own project** (what LAB.md does): each participant does every step in
+  their own project, as its owner.
+* **Shared project**: the instructor sets up one project and builds the
+  warehouse once; participants only get read and chat access. Participants
+  then skip LAB.md Tasks 9 to 12 and use the instructor's
+  `MIRANTE_DATA_AGENT`.
 
 ## 1. Variables
 
@@ -96,7 +100,7 @@ The app uses Application Default Credentials. Sign in with the account that has
 the roles above:
 
 ```bash
-gcloud auth application-default login
+gcloud auth application-default login --no-launch-browser
 gcloud auth application-default set-quota-project "$PROJECT_ID"
 ```
 
@@ -121,12 +125,15 @@ time: it rebuilds the same data.
 
 ## 6. Cost
 
-* The build bills a few GiB of queries and stores a few GiB: cents per month.
-* Each dashboard query reads tens of MB; the first TiB of queries each month is free.
+* The build bills about 1.2 GiB of queries and stores about 2 GiB (about
+  US$ 0.04 a month).
+* Opening the sales dashboard reads about 5 GB, and each agent answer 0.1 to
+  4 GB: a participant reads 20 to 50 GB in the lab. The first TiB of queries
+  each month is free per billing account, then US$ 6.25 per TiB.
 * `uv run mirante dw cost` shows what the dataset stores.
-* To remove everything: `bq rm -r -f "$PROJECT_ID:$DATASET"`, delete the
-  glossary in Knowledge Catalog and the data agent in BigQuery Studio
-  (Agents), or delete the project.
+* To remove everything: `uv run mirante dw clean --yes` (dataset, glossary,
+  data agent; a deleted data agent keeps its id for 30 days), and LAB.md
+  Task 22 for Cloud Run. Or delete the project.
 
 Sources: [Create data agents](https://docs.cloud.google.com/bigquery/docs/create-data-agents),
 [Manage a business glossary](https://docs.cloud.google.com/knowledge-catalog/docs/manage-glossaries).

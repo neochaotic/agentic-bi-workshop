@@ -19,17 +19,21 @@ dashboards/sales.yaml    charts that only name metrics and dimensions
 src/mirante/semantic.py  name → SQL (one path, used by everything below)
         │
         ├── web app      /api/dashboards/...   (React + ECharts)
-        ├── agents       /api/ask              (ADK: analyst + explorer, Gemini)
+        ├── agents       /api/ask              (ADK: analyst, explorer, designer; Gemini)
         └── MCP server   /mcp and `mirante mcp` (any MCP client)
         │
         ▼
 BigQuery                 dataset workshop_dw
 ```
 
+The diagrams (big picture, one question step by step, how the YAML reaches
+Google Cloud, the star schema) are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Run it
 
 **Workshop participants:** follow [docs/LAB.md](docs/LAB.md), a step-by-step lab
-for Cloud Shell, from an empty Google Cloud project to the agents and back.
+for Cloud Shell, from an empty Google Cloud project to the agents, a deploy on
+Cloud Run, and the clean up.
 
 You need Python 3.14+ with [uv](https://docs.astral.sh/uv/) and Node 22+. The backend is FastAPI.
 
@@ -49,7 +53,9 @@ uv run mirante dw all     # tables, descriptions, glossary, data agent; prints M
 make run
 ```
 
-`mirante dw build | describe | glossary | agent | cost` run one step at a time.
+`mirante dw build | describe | glossary | agent | cost` run one step at a time,
+`mirante dw agent-name` prints the data agent's name, and `mirante dw clean --yes`
+deletes the dataset, the glossary and the data agent.
 The APIs and roles it needs, with the commands to turn them on, are in
 [docs/gcp-setup.md](docs/gcp-setup.md).
 
@@ -93,8 +99,16 @@ make run             # or: make sample
 
 Or use Vertex AI in your project instead of a key:
 `GOOGLE_GENAI_USE_VERTEXAI=true GOOGLE_CLOUD_LOCATION=global`.
-Turn the data agent on with the name `mirante dw agent` printed:
-`export MIRANTE_DATA_AGENT=projects/<project>/locations/global/dataAgents/retail-workshop`.
+Turn the data agent on with the name `mirante dw agent` created:
+`export MIRANTE_DATA_AGENT=$(uv run mirante dw agent-name)`.
+
+## Deploy on Cloud Run
+
+The `Dockerfile` builds the web app and the backend into one image. Tasks 18
+to 21 of [docs/LAB.md](docs/LAB.md) deploy it with `gcloud run deploy --source .`
+as a private service with its own service account, and open it through
+`gcloud run services proxy`. Sessions and drafts live in the instance, so it
+runs with `--max-instances 1`.
 
 ## Use the metrics from another agent (MCP)
 
@@ -125,7 +139,7 @@ stdio for desktop clients:
 | see the SQL a chart runs | `make sql`, or the **SQL** button on each chart |
 | see the API | http://localhost:8080/docs (FastAPI) |
 | change the colors (screen and charts) | `web/src/theme.css` |
-| change how the agent behaves | `src/mirante/prompt.md` |
+| change how the agents behave | `src/mirante/prompt.md`, `explorer.md`, `designer.md` |
 
 ## Test
 
