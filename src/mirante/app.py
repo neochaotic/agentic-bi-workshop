@@ -213,5 +213,6 @@ def screen_context(catalog: Catalog, b: AskBody) -> str:
         parts.append(f"chart {c.title} (metrics {', '.join(c.metrics)}; by {', '.join(c.dimensions)})")
     for k in sorted(b.filters):
         if any(k in m.dimensions for m in catalog.models.values()) and b.filters[k]:
-            parts.append(f"filter {k} = {json.dumps(b.filters[k])}")
+            values = [str(v)[:80] for v in b.filters[k][:20]]  # bounded: values come from the browser
+            parts.append(f"filter {k} = {json.dumps(values, ensure_ascii=False)}")
     return "; ".join(parts)
