@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { formatAxis, formatValue } from "./format";
+import { formatAxis, formatValue, formatKpi } from "./format";
 
 it("formats metric values", () => {
   expect(formatValue(1234.5, "currency")).toBe("R$1,235");
@@ -11,4 +11,10 @@ it("formats metric values", () => {
 it("formats axis values compactly", () => {
   expect(formatAxis(1_200_000, "currency")).toBe("R$1.2M");
   expect(formatAxis(0.08, "percent")).toBe("8%");
+});
+
+it("KPIs shorten totals above a million", () => {
+  expect(formatKpi(2142532718.56, "currency")).toBe("R$ 2.1B");
+  expect(formatKpi(853.48, "currency")).toBe(formatValue(853.48, "currency"));
+  expect(formatKpi(0.4045, "percent")).toBe("40.5%");
 });

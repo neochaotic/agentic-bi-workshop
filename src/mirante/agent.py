@@ -30,7 +30,7 @@ from .semantic import Request, RequestError
 
 PROMPT = files("mirante").joinpath("prompt.md").read_text()
 EXPLORER_PROMPT = files("mirante").joinpath("explorer.md").read_text()
-MAX_STEPS = 8  # model calls per question, so a loop cannot run up a bill
+MAX_STEPS = 8  # model calls per agent and question; the last one must answer
 APP = "mirante"
 DATA_AGENT_MODEL = "bigquery-data-agent"
 
@@ -141,6 +141,21 @@ def record_data_agent(
     return
 
 
+def answer_on_last_step(callback_context: Any, llm_request: Any) -> None:
+    """On an agent's last allowed model call, take the tools away so it answers
+    with what it has, instead of failing with "too many calls"."""
+    n = callback_context.state.get("temp:llm_calls", 0) + 1
+    callback_context.state["temp:llm_calls"] = n
+    if n >= MAX_STEPS:
+        llm_request.config.tools = None
+        llm_request.tools_dict.clear()
+        llm_request.contents.append(
+            types.Content(
+                role="user", parts=[types.Part(text="Answer now with the numbers you already have.")]
+            )
+        )
+
+
 class Agents:
     """Builds the ADK agents and runs one question in a session."""
 
@@ -166,6 +181,7 @@ class Agents:
                 instruction=lambda _ctx: EXPLORER_PROMPT,  # a provider: no {placeholder} templating
                 tools=toolset,
                 before_tool_callback=before,
+                before_model_callback=answer_on_last_step,
                 after_tool_callback=after,
             )
             tools.append(AgentTool(agent=self.explorer))
@@ -175,6 +191,7 @@ class Agents:
             description="Answers business questions with the official metrics.",
             instruction=lambda _ctx: PROMPT + "\n\n# Metrics\n\n" + catalog.describe(),
             tools=tools,
+            before_model_callback=answer_on_last_step,
         )
         self.sessions = InMemorySessionService()
         self.runners = {"semantic": self._runner(App(name=APP, root_agent=self.analyst))}
@@ -203,7 +220,7 @@ class Agents:
             session_id=session_id,
             new_message=types.Content(role="user", parts=[types.Part(text=text)]),
             state_delta={"queries": [], "delegated": False},  # fresh provenance for this question
-            run_config=RunConfig(max_llm_calls=MAX_STEPS),
+            run_config=RunConfig(max_llm_calls=3 * MAX_STEPS),  # a hard stop above both agents,
         ):
             if event.is_final_response() and event.content and event.content.parts:
                 final = "".join(p.text or "" for p in event.content.parts if not p.thought)

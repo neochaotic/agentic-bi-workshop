@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type Chart, type Filters, type Model, type QueryResult } from "./api";
 import { buildOption, themeColors } from "./chart";
 import { EChart } from "./EChart";
-import { formatValue } from "./format";
+import { formatKpi, formatValue } from "./format";
 
 interface Props {
   dashboard: string;
@@ -70,7 +70,7 @@ function Kpis({ res, model }: { res: QueryResult; model: Model }) {
       {res.columns.map((c, i) => (
         <div className="kpi" key={c}>
           <span className="kpi-label">{model.metrics[c]?.label ?? c}</span>
-          <span className="kpi-value">{formatValue(row[i], model.metrics[c]?.format)}</span>
+          <span className="kpi-value" title={formatValue(row[i], model.metrics[c]?.format)}>{formatKpi(row[i], model.metrics[c]?.format)}</span>
         </div>
       ))}
     </div>

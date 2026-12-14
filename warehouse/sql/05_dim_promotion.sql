@@ -11,8 +11,8 @@ events AS (
   UNION ALL
   SELECT FORMAT('Christmas Toys %d', y), 'Percent off', 'Toys', 0.15, DATE(y, 12, 10), DATE(y, 12, 24) FROM yearly
   UNION ALL
-  SELECT FORMAT('Mother''s Day Beauty %d', y), 'Percent off', 'Beauty', 0.20, MIN(date_key), MAX(date_key)
-  FROM yearly JOIN `${dataset}.dim_date` ON year = y AND season_event = 'Mother''s Day' GROUP BY y
+  SELECT FORMAT("Mother's Day Beauty %d", y), 'Percent off', 'Beauty', 0.20, MIN(date_key), MAX(date_key)
+  FROM yearly JOIN `${dataset}.dim_date` ON year = y AND season_event = "Mother's Day" GROUP BY y
   UNION ALL
   SELECT FORMAT('Back to School %d', y), 'Bundle', 'Sports', 0.10, DATE(y, 1, 20), DATE(y, 2, 10) FROM yearly
   UNION ALL

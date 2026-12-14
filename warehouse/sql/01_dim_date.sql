@@ -26,7 +26,7 @@ SELECT
   CASE
     WHEN d BETWEEN bf.black_friday AND DATE_ADD(bf.black_friday, INTERVAL 3 DAY) THEN 'Black Friday'
     WHEN EXTRACT(MONTH FROM d) = 12 AND EXTRACT(DAY FROM d) BETWEEN 10 AND 24 THEN 'Christmas'
-    WHEN d BETWEEN DATE_SUB(md.mothers_day, INTERVAL 7 DAY) AND md.mothers_day THEN 'Mother''s Day'
+    WHEN d BETWEEN DATE_SUB(md.mothers_day, INTERVAL 7 DAY) AND md.mothers_day THEN "Mother's Day"
     WHEN (EXTRACT(MONTH FROM d) = 1 AND EXTRACT(DAY FROM d) >= 20) OR (EXTRACT(MONTH FROM d) = 2 AND EXTRACT(DAY FROM d) <= 10) THEN 'Back to School'
     ELSE NULL
   END AS season_event

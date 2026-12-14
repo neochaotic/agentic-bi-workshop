@@ -77,10 +77,12 @@ async def test_each_question_starts_fresh_but_the_session_remembers(catalog):
     assert "orders?" in said  # ADK sent the earlier turns
 
 
-async def test_analyst_stops_after_max_steps(catalog):
-    llm = Script(steps={"analyst": [call("query_metrics", metrics=["orders"]) for _ in range(MAX_STEPS + 1)]})
-    with pytest.raises(Exception, match="limit"):
-        await Agents(llm, catalog).ask("loop")
+async def test_analyst_answers_on_its_last_step(catalog):
+    steps = [call("query_metrics", metrics=["orders"]) for _ in range(MAX_STEPS - 1)]
+    llm = Script(steps={"analyst": [*steps, text("Here is what I found.")]})
+    ans = await Agents(llm, catalog).ask("loop")
+    assert ans.text == "Here is what I found." and len(ans.queries) == MAX_STEPS - 1
+    assert not llm.seen[-1].config.tools  # the last call could only answer
 
 
 # The explorer, with a fake in place of ADK's DataAgentToolset.

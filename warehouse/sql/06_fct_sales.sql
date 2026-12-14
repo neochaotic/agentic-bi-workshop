@@ -5,7 +5,8 @@
 --   * seasonality: Black Friday, Christmas, Mother's Day, Back to School;
 --   * online grows much faster than stores, the app has the highest ticket;
 --   * Fashion bought online is returned three times more often (sizing);
---   * Home Mega Sale (August 2026) lifts Home revenue but its margin is negative;
+--   * Home Mega Sale (August 2026): shoppers stock up, so Home revenue jumps, but
+--     at 45% off almost every line sells below cost and the month's margin is negative;
 --   * from June 2026 the Recife stores run out of Electronics and sell less of it.
 CREATE OR REPLACE TABLE `${dataset}.fct_sales`
 PARTITION BY date_key
@@ -41,7 +42,7 @@ store_days AS (
       -- weekly pattern: stores sell more on weekends
       * IF(d.is_weekend, IF(s.channel = 'Store', 1.35, 0.9), 1.0)
       * CASE d.season_event WHEN 'Black Friday' THEN IF(s.channel = 'Store', 2.6, 4.0) WHEN 'Christmas' THEN 1.8
-                            WHEN 'Mother''s Day' THEN 1.5 WHEN 'Back to School' THEN 1.15 ELSE 1.0 END
+                            WHEN "Mother's Day" THEN 1.5 WHEN 'Back to School' THEN 1.15 ELSE 1.0 END
       -- a new store ramps up over its first six months
       * LEAST(1.0, 0.4 + DATE_DIFF(d.date_key, s.opened_date, DAY) / 300.0)
       * (0.85 + 0.3 * u(CAST(s.store_id AS STRING) || CAST(d.date_key AS STRING)))
@@ -77,25 +78,35 @@ picked AS (
   FROM lines l
   JOIN cat_ranges cr ON cr.m = l.month AND cr.online = l.online AND u(l.lk || 'cat') >= cr.lo AND u(l.lk || 'cat') < cr.hi
 ),
+-- The best active promotion for each day and category (BigQuery cannot run
+-- this as a correlated subquery per line).
+promo_day AS (
+  SELECT d.date_key, c.category,
+    ARRAY_AGG(STRUCT(pr.promotion_id, pr.promotion_name, pr.discount_pct) ORDER BY pr.discount_pct DESC LIMIT 1)[OFFSET(0)] AS promo
+  FROM `${dataset}.dim_date` d
+  CROSS JOIN (SELECT DISTINCT category FROM `${dataset}.dim_product`) c
+  CROSS JOIN `${dataset}.dim_promotion` pr
+  WHERE d.date_key BETWEEN pr.start_date AND pr.end_date AND (pr.category IS NULL OR pr.category = c.category)
+  GROUP BY 1, 2
+),
 priced AS (
   SELECT
-    pk.*, p.category, p.list_price, p.unit_cost,
-    1 + IF(u(pk.lk || 'q') < 0.14, 1, 0) + IF(u(pk.lk || 'q') < 0.04, 1, 0) AS quantity,
-    (SELECT AS STRUCT pr.promotion_id, pr.discount_pct
-       FROM `${dataset}.dim_promotion` pr
-      WHERE pk.date_key BETWEEN pr.start_date AND pr.end_date AND (pr.category IS NULL OR pr.category = p.category)
-      ORDER BY pr.discount_pct DESC LIMIT 1) AS promo
+    pk.*, p.category, p.list_price, p.unit_cost, pd.promo,
+    IFNULL(pd.promo.promotion_name LIKE 'Home Mega Sale%', FALSE) AS mega_sale,
+    1 + IF(u(pk.lk || 'q') < 0.14, 1, 0) + IF(u(pk.lk || 'q') < 0.04, 1, 0) AS quantity
   FROM picked pk
   JOIN `${dataset}.dim_product` p USING (product_id)
+  LEFT JOIN promo_day pd ON pd.date_key = pk.date_key AND pd.category = p.category
   -- the Recife stockout: most Electronics sales there simply do not happen
   WHERE NOT (pk.store_id IN (132, 133) AND p.category = 'Electronics' AND pk.date_key >= DATE '2026-06-01'
              AND u(pk.lk || 'stockout') < 0.7)
 ),
 final AS (
   SELECT
-    *,
-    -- most shoppers use an active promotion; the Home Mega Sale pulls in extra baskets
-    IF(promo.promotion_id IS NOT NULL AND u(lk || 'promo') < 0.65, promo, NULL) AS used_promo,
+    -- in the Home Mega Sale shoppers stock up: two or three units per line
+    * REPLACE (quantity + IF(mega_sale, 1 + IF(u(lk || 'mega') < 0.5, 1, 0), 0) AS quantity),
+    -- most shoppers use an active promotion; in the Mega Sale nearly everyone does
+    IF(promo.promotion_id IS NOT NULL AND u(lk || 'promo') < IF(mega_sale, 0.97, 0.65), promo, NULL) AS used_promo,
     u(lk || 'ret') < CASE WHEN category = 'Fashion' AND online THEN 0.19 WHEN category = 'Fashion' THEN 0.06
                           WHEN category = 'Electronics' THEN 0.05 ELSE 0.03 END AS returned
   FROM priced
