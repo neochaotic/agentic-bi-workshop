@@ -47,8 +47,8 @@ make run
 ```
 
 `mirante dw build | describe | glossary | agent | cost` run one step at a time.
-The project needs the BigQuery, Dataplex (Knowledge Catalog), Gemini Data
-Analytics and Gemini for Google Cloud APIs.
+The APIs and roles it needs, with the commands to turn them on, are in
+[docs/gcp-setup.md](docs/gcp-setup.md).
 
 ### The stories hidden in the data
 
