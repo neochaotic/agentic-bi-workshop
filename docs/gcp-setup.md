@@ -15,11 +15,11 @@ workshop:
 ## 1. Variables
 
 ```bash
-export PROJECT_ID=<your-project-id>
+export PROJECT_ID=your-project-id
 export DATASET=workshop_dw
 # Who gets access: a single account (user:ana@example.com) or a group
 # (group:workshop@example.com). For your own project, use your own account.
-export MEMBER=user:<your-email>
+export MEMBER=user:your-account@example.com
 gcloud config set project "$PROJECT_ID"
 ```
 

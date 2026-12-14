@@ -48,7 +48,7 @@ and the build bills a few GB of queries):
 
 ```bash
 gcloud auth application-default login
-export GOOGLE_CLOUD_PROJECT=<your-project-id>
+export GOOGLE_CLOUD_PROJECT=your-project-id
 uv run mirante dw all     # tables, descriptions, glossary, data agent; prints MIRANTE_DATA_AGENT
 make run
 ```
@@ -92,7 +92,7 @@ online orders delivered to the South in Q3 2026.
 Turn the semantic agent on with a Gemini API key from Google AI Studio:
 
 ```bash
-export GEMINI_API_KEY=<your-key>
+export GEMINI_API_KEY=your-gemini-api-key
 export MIRANTE_AGENT_MODEL=gemini-4-hydrogen
 make run             # or: make sample
 ```

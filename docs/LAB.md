@@ -72,16 +72,16 @@ you know it has not hung.
    `gcloud billing accounts list`, then (replace both values):
 
    ```bash
-   gcloud projects create <your-project-id>
-   gcloud billing projects link <your-project-id> --billing-account=<billing-account-id>
+   gcloud projects create your-project-id
+   gcloud billing projects link your-project-id --billing-account=your-billing-account-id
    ```
 
-4. Save your settings. In the first line, replace `<your-project-id>` with
+4. Save your settings. In the first line, replace `your-project-id` with
    your project id (letters, digits and hyphens, like `bi-lab-ana-123`), then
    run the block:
 
 ```bash
-PROJECT_ID=<your-project-id>
+PROJECT_ID=your-project-id
 cat > ~/mirante.env <<EOF
 export PROJECT_ID=$PROJECT_ID
 export GOOGLE_CLOUD_PROJECT=$PROJECT_ID
@@ -92,7 +92,8 @@ gcloud config set project "$PROJECT_ID"
 gcloud projects describe "$PROJECT_ID" --format='value(projectId,lifecycleState)'
 ```
 
-**Check:** the last line prints your project id and `ACTIVE`. If it says the
+**Check:** the last line prints your project id and `ACTIVE`. If it says
+`your-project-id` was not found, you did not change the first line. If it says the
 project does not exist or you lack permission, the id is wrong or belongs to
 another account: run the block again with the right id.
 
@@ -186,6 +187,9 @@ gcloud auth application-default print-access-token >/dev/null && echo "ADC ok"
 
 **Check:** it prints `ADC ok`, and the quota project line names your project.
 
+**What you just did:** a project with billing, the APIs the lab uses, and the
+credentials the app uses to call BigQuery, Knowledge Catalog and Gemini.
+
 ---
 
 ## Part 2. Code
@@ -249,6 +253,10 @@ is expected.
 
 Press `Ctrl+C` in Cloud Shell to stop the app.
 
+**What you just did:** installed the app and saw its dashboard on made-up
+numbers. The dashboard is `dashboards/sales.yaml`: it only names metrics, and
+`models/*.yaml` turns each metric into SQL.
+
 ---
 
 ## Part 3. Warehouse
@@ -304,6 +312,10 @@ months of 2025) of about 0.38 for App, 0.23 for Website and 0.05 for Store.
 
 🔹 **Optional:** open BigQuery Studio in the console, find `workshop_dw` and
 open `fct_sales`: the **Schema** tab shows a description for every column.
+
+**What you just did:** a star schema in BigQuery (5 dimensions, 3 facts) with
+stories planted in the data for the agents to find, and a description on every
+table and column, from `warehouse/schema.yaml`.
 
 ---
 
@@ -364,6 +376,11 @@ uv run mirante dw cost
 
 **Check:** it stores about 2 GiB, a few cents a month.
 
+**What you just did:** gave the warehouse its business meaning. The glossary
+in Knowledge Catalog (from `warehouse/glossary.yaml`) says what each term is
+and which column holds it, and the data agent reads the descriptions, the
+glossary and verified queries built from the same metrics as the dashboards.
+
 ---
 
 ## Part 5. Agents
@@ -415,9 +432,11 @@ with the expected answer:
 
 Each browser tab is one conversation: the agent remembers what you asked
 before. Reload the page to start a fresh one, so an answer is not taken from
-memory. Under each answer, **See the SQL** shows exactly what ran. Then switch to
-**BigQuery data agent** and ask the same questions: it writes its own SQL,
-guided by the glossary and the verified queries.
+memory. Under each answer, **See the SQL** shows exactly what ran.
+
+🔹 **Optional:** switch to **BigQuery data agent**, reload the page, and ask
+the same questions: it writes its own SQL, guided by the glossary and the
+verified queries. Compare its answers and its SQL with the semantic agent's.
 
 ### Task 16. Ask the agent for a dashboard
 
@@ -459,6 +478,10 @@ question, and open each step: the model call, the tool it chose, the
 arguments and the rows that came back.
 
 Press `Ctrl+C` to stop it.
+
+**What you just did:** ran three ADK agents on real data. Official numbers
+came from the semantic layer, exploratory ones from the BigQuery data agent,
+and a new dashboard came from the designer, as a draft that you published.
 
 ---
 
@@ -584,10 +607,14 @@ Press `Ctrl+C` to stop the proxy; the service keeps running.
 
 🔹 **Optional:** to let a colleague open it with their own proxy, give them
 the invoker role:
-`gcloud run services add-iam-policy-binding mirante --region "$REGION" --member=user:<their-email> --role=roles/run.invoker`.
+`gcloud run services add-iam-policy-binding mirante --region "$REGION" --member=user:their-account@example.com --role=roles/run.invoker`.
 
 🔹 **Optional:** to see the logs of the service:
 `gcloud run services logs read mirante --region "$REGION" --limit 20`.
+
+**What you just did:** the same app, built into a container by Cloud Build and
+running on Cloud Run as a private service, with a service account that only
+has the roles it needs.
 
 ---
 
