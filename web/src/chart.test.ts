@@ -3,16 +3,16 @@ import { buildOption } from "./chart";
 import type { Chart, Model } from "./api";
 
 const model: Model = {
-  name: "t",
-  metrics: { revenue: { label: "Revenue", format: "currency" } },
+  questions: [],
+  metrics: { net_revenue: { label: "Revenue", format: "currency" } },
   dimensions: { category: { label: "Category", type: "string" }, month: { label: "Month", type: "string" } },
 };
 const colors = { series: ["#111111", "#222222"], text: "#333333", border: "#444444", font: "Inter" };
 
 describe("buildOption", () => {
   it("draws a bar chart horizontally, biggest on top", () => {
-    const chart: Chart = { id: "c", title: "", type: "bar", width: 6, metrics: ["revenue"], dimensions: ["category"] };
-    const res = { columns: ["category", "revenue"], rows: [["A", 30], ["B", 10]], sql: "", source: "sample", bytes_processed: 0 };
+    const chart: Chart = { id: "c", title: "", type: "bar", width: 6, metrics: ["net_revenue"], dimensions: ["category"] };
+    const res = { model: "sales", columns: ["category", "net_revenue"], rows: [["A", 30], ["B", 10]], sql: "", source: "sample", bytes_processed: 0 };
     const o = buildOption(chart, model, res, colors);
     expect(o.yAxis).toMatchObject({ type: "category", data: ["B", "A"] });
     expect(o.series[0]).toMatchObject({ type: "bar", name: "Revenue", data: [10, 30] });
@@ -20,8 +20,8 @@ describe("buildOption", () => {
   });
 
   it("draws a line chart over a category x axis", () => {
-    const chart: Chart = { id: "c", title: "", type: "line", width: 6, metrics: ["revenue"], dimensions: ["month"] };
-    const res = { columns: ["month", "revenue"], rows: [["2025-01", 1], ["2025-02", 2]], sql: "", source: "sample", bytes_processed: 0 };
+    const chart: Chart = { id: "c", title: "", type: "line", width: 6, metrics: ["net_revenue"], dimensions: ["month"] };
+    const res = { model: "sales", columns: ["month", "net_revenue"], rows: [["2025-01", 1], ["2025-02", 2]], sql: "", source: "sample", bytes_processed: 0 };
     const o = buildOption(chart, model, res, colors);
     expect(o.xAxis).toMatchObject({ type: "category", data: ["2025-01", "2025-02"] });
     expect(o.series[0]).toMatchObject({ type: "line", data: [1, 2] });

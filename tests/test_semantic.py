@@ -79,4 +79,60 @@ def test_parse_rejects_bad_models(text):
 
 
 def test_public_model_has_no_sql(catalog):
-    assert "sql" not in str(catalog.model.public())
+    assert "sql" not in str(catalog.public())
+
+
+def test_a_dimension_can_be_limited_to_some_metrics(catalog):
+    from mirante.semantic import Request, RequestError
+
+    sales = catalog.model("sales")
+    assert "s.return_reason" in sales.compile(Request(metrics=["refunds"], dimensions=["return_reason"])).sql
+    with pytest.raises(RequestError, match="only works with"):
+        sales.compile(Request(metrics=["return_rate"], dimensions=["return_reason"]))
+    with pytest.raises(RequestError, match="only works with"):
+        sales.compile(Request(metrics=["return_rate"], filters={"return_reason": ["Wrong size"]}))
+
+
+def test_year_and_month_filters_prune_partitions():
+    from mirante.semantic import Model, Request, prune_range
+
+    m = Model.parse(
+        """
+source: t AS s
+dimensions:
+  year: {sql: s.y, type: int, prune: {column: s.date_key, by: year}}
+  month: {sql: s.ym, prune: {column: s.date_key, by: month}}
+metrics:
+  n: {sql: COUNT(*)}
+"""
+    )
+    q = m.compile(Request(metrics=["n"], filters={"year": ["2025", "2026"]}))
+    assert "s.date_key BETWEEN DATE '2025-01-01' AND DATE '2026-12-31'" in q.sql
+    q = m.compile(Request(metrics=["n"], filters={"month": ["2026-02"]}))
+    assert "s.date_key BETWEEN DATE '2026-02-01' AND DATE '2026-02-28'" in q.sql
+    # anything odd only skips the pruning; the IN filter still applies
+    q = m.compile(Request(metrics=["n"], filters={"month": ["2026-02' OR 1=1"]}))
+    assert "BETWEEN" not in q.sql and "IN UNNEST(@f_month)" in q.sql
+    assert prune_range("month", ["2026-12"]) == ("2026-12-01", "2026-12-31")
+    assert prune_range("year", ["20x6"]) is None
+
+
+def test_model_examples_compile_or_fail_loading():
+    import pytest
+
+    from mirante.semantic import Model, ModelError
+
+    base = "source: t AS s\ndimensions:\n  year: {sql: s.y, type: int}\nmetrics:\n  n: {sql: COUNT(*)}\n"
+    m = Model.parse(base + "examples:\n  - {question: Rows by year, metrics: [n], dimensions: [year]}\n")
+    assert m.examples[0][0] == "Rows by year"
+    with pytest.raises(ModelError, match="examples"):
+        Model.parse(base + "examples:\n  - {question: Bad, metrics: [nope]}\n")
+
+
+def test_big_ids_reach_the_browser_as_text():
+    from decimal import Decimal
+
+    from mirante.warehouse import _plain
+
+    assert _plain(7822336275180605214) == "7822336275180605214"
+    assert _plain(42) == 42 and _plain(Decimal("1.5")) == 1.5 and _plain(True) is True

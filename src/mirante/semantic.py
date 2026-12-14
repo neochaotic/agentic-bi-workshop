@@ -15,8 +15,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, Field
@@ -40,6 +41,42 @@ class Dimension:
     sql: str
     type: Literal["string", "int"] = "string"
     description: str = ""
+    synonyms: tuple[str, ...] = ()
+    # When set, the dimension only makes sense with these metrics (a return reason
+    # exists only on returned lines, so a return rate by reason is always 100%).
+    only_with: tuple[str, ...] = ()
+    # A DATE partition column that a filter on this dimension also bounds, so
+    # BigQuery reads only those partitions: "year" or "month" (YYYY-MM) values.
+    prune: str = ""
+    prune_by: Literal["", "year", "month"] = ""
+
+
+def prune_range(by: str, values: list) -> tuple[str, str] | None:
+    """First and last day covered by year or YYYY-MM values, or None if a value
+    does not parse (then the query still runs, only without pruning)."""
+    days = []
+    for v in values:
+        m = re.fullmatch(r"(\d{4})(?:-(\d{2}))?", str(v).strip())
+        if not m or (by == "month") != bool(m.group(2)):
+            return None
+        y = int(m.group(1))
+        if by == "year":
+            days += [date(y, 1, 1), date(y, 12, 31)]
+        else:
+            mo = int(m.group(2))
+            if not 1 <= mo <= 12:
+                return None
+            nxt = date(y + mo // 12, mo % 12 + 1, 1)
+            days += [date(y, mo, 1), nxt - timedelta(days=1)]
+    return (min(days).isoformat(), max(days).isoformat()) if days else None
+
+
+def _prune(id_: str, raw: Any) -> dict:
+    if not raw:
+        return {}
+    if not isinstance(raw, dict) or raw.get("by") not in ("year", "month") or not raw.get("column"):
+        raise ModelError(f"model: dimension {id_!r}: prune needs column and by (year or month)")
+    return {"prune": str(raw["column"]), "prune_by": raw["by"]}
 
 
 @dataclass(frozen=True)
@@ -48,11 +85,15 @@ class Metric:
     sql: str
     format: Literal["number", "currency", "percent"] = "number"
     description: str = ""
+    synonyms: tuple[str, ...] = ()
+    # Business context for people and agents: how to read the number, caveats.
+    notes: str = ""
 
 
 class Request(BaseModel):
     """Asks for metrics, optionally split by dimensions and filtered. Ids only, never SQL."""
 
+    model: str = Field(default="", description="model id (sales, inventory, nps); default: the first model")
     metrics: list[str] = Field(description='metric ids to compute, e.g. ["revenue"]')
     dimensions: list[str] = Field(
         default_factory=list, description='dimension ids to group by, e.g. ["category"]'
@@ -73,6 +114,7 @@ class Query:
     sql: str
     params: list[tuple[str, str, list]]  # (name, "STRING" | "INT64", values)
     columns: list[str]
+    dimensions: list[str] = field(default_factory=list)
     # Repeated for runners that do not run SQL (the sample runner).
     order_by: str = ""
     desc: bool = False
@@ -87,14 +129,21 @@ class Model:
     dimensions: dict[str, Dimension] = field(default_factory=dict)
     description: str = ""
     where: str = ""
+    # Example business questions this model answers (shown as suggestions, sent to agents).
+    questions: list[str] = field(default_factory=list)
+    # (question, request) pairs: verified queries for the data agent.
+    examples: list[tuple[str, Request]] = field(default_factory=list)
 
     @classmethod
-    def load(cls, path: str | Path) -> Model:
-        return cls.parse(Path(path).read_text())
+    def load(cls, path: str | Path, dataset: str = "workshop_dw") -> Model:
+        return cls.parse(Path(path).read_text(), dataset)
 
     @classmethod
-    def parse(cls, text: str) -> Model:
+    def parse(cls, text: str, dataset: str = "workshop_dw") -> Model:
+        """Parses a model. `{dataset}` in the source is replaced by the dataset name."""
         raw = yaml.safe_load(text) or {}
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", dataset):
+            raise ModelError(f"invalid dataset name {dataset!r}")
         if not str(raw.get("source", "")).strip():
             raise ModelError("model: source is required")
         if not raw.get("metrics"):
@@ -112,6 +161,9 @@ class Model:
                 sql=d["sql"],
                 type=d.get("type", "string"),
                 description=d.get("description", ""),
+                synonyms=tuple(d.get("synonyms", ())),
+                only_with=tuple(d.get("only_with", ())),
+                **_prune(id_, d.get("prune")),
             )
         mets: dict[str, Metric] = {}
         for id_, m in raw["metrics"].items():
@@ -126,15 +178,26 @@ class Model:
                 sql=m["sql"],
                 format=m.get("format", "number"),
                 description=m.get("description", ""),
+                synonyms=tuple(m.get("synonyms", ())),
+                notes=m.get("notes", ""),
             )
-        return cls(
+        model = cls(
             name=raw.get("name", "model"),
-            source=raw["source"].strip(),
+            source=raw["source"].strip().replace("{dataset}", dataset),
             metrics=mets,
             dimensions=dims,
             description=raw.get("description", ""),
             where=str(raw.get("where") or "").strip(),
+            questions=list(raw.get("questions") or []),
         )
+        for i, ex in enumerate(raw.get("examples") or []):
+            try:
+                req = Request(**{k: v for k, v in ex.items() if k != "question"})
+                model.compile(req)  # an example that does not compile is a model error
+            except (TypeError, ValueError, RequestError) as e:
+                raise ModelError(f"model: examples[{i}]: {e}") from None
+            model.examples.append((str(ex.get("question") or ""), req))
+        return model
 
     def compile(self, r: Request) -> Query:
         """Turns a request into SQL. Errors name the valid choices, so an agent can correct itself."""
@@ -154,6 +217,14 @@ class Model:
                 raise RequestError(f"unknown metric {id_!r}; valid: {', '.join(sorted(self.metrics))}")
             select.append(f"{m.sql} AS {id_}")
             cols.append(id_)
+
+        for id_ in [*r.dimensions, *(k for k, v in r.filters.items() if v)]:
+            d = self.dimensions.get(id_)
+            if d is not None and d.only_with and (bad := [m for m in r.metrics if m not in d.only_with]):
+                raise RequestError(
+                    f"dimension {id_!r} only works with metrics {', '.join(d.only_with)}; "
+                    f"{', '.join(bad)} would be meaningless by it"
+                )
 
         where = [f"({self.where})"] if self.where else []
         params = []
@@ -176,8 +247,11 @@ class Model:
             else:
                 params.append((name, "STRING", list(values)))
             where.append(f"{d.sql} IN UNNEST(@{name})")
+            if d.prune and (span := prune_range(d.prune_by, params[-1][2])):
+                # literal dates (built from parsed numbers, never from raw text) so BigQuery prunes partitions
+                where.append(f"{d.prune} BETWEEN DATE '{span[0]}' AND DATE '{span[1]}'")
 
-        q = Query(sql="", params=params, columns=cols)
+        q = Query(sql="", params=params, columns=cols, dimensions=list(r.dimensions))
         sql = "SELECT\n  " + ",\n  ".join(select) + f"\nFROM {self.source}"
         if where:
             sql += "\nWHERE " + "\n  AND ".join(where)
@@ -203,11 +277,18 @@ class Model:
         lines = [f"Model {self.name!r}: {self.description}", "", "Metrics:"]
         for id_ in sorted(self.metrics):
             m = self.metrics[id_]
-            lines.append(f"- {id_} ({m.label}, {m.format}): {m.description}")
+            extra = f" Also called: {', '.join(m.synonyms)}." if m.synonyms else ""
+            extra += f" Note: {m.notes}" if m.notes else ""
+            lines.append(f"- {id_} ({m.label}, {m.format}): {m.description}{extra}")
         lines += ["", "Dimensions (group by or filter by):"]
         for id_ in sorted(self.dimensions):
             d = self.dimensions[id_]
-            lines.append(f"- {id_} ({d.label}): {d.description}")
+            extra = f" Also called: {', '.join(d.synonyms)}." if d.synonyms else ""
+            if d.only_with:
+                extra += f" Only with metrics: {', '.join(d.only_with)}."
+            lines.append(f"- {id_} ({d.label}, {d.type}): {d.description}{extra}")
+        if self.questions:
+            lines += ["", "Questions it answers, for example:", *[f"- {q}" for q in self.questions]]
         return "\n".join(lines)
 
     def public(self) -> dict:
@@ -215,6 +296,7 @@ class Model:
         return {
             "name": self.name,
             "description": self.description,
+            "questions": self.questions,
             "metrics": {
                 k: {"label": m.label, "format": m.format, "description": m.description}
                 for k, m in self.metrics.items()

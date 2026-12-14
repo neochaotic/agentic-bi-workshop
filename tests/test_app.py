@@ -7,15 +7,28 @@ from mirante.mcp_server import build_mcp
 
 @pytest.fixture
 def client(catalog):
-    with TestClient(create_app(catalog, None, web_dir=None), base_url="http://localhost:8080") as c:
+    with TestClient(
+        create_app(catalog, None, web_dir=None), base_url="http://localhost:8080", headers={"X-Mirante": "1"}
+    ) as c:
         yield c
 
 
 def test_chart_query(client):
-    r = client.post("/api/dashboards/sales/charts/revenue_by_category", json={"filters": {"year": ["2025"]}})
+    r = client.post("/api/dashboards/sales/charts/margin_by_category", json={"filters": {"year": ["2026"]}})
     assert r.status_code == 200, r.text
     body = r.json()
-    assert len(body["rows"]) == 8 and body["columns"][0] == "category" and body["sql"]
+    assert (
+        len(body["rows"]) == 6 and body["columns"][0] == "category" and "workshop_dw.fct_sales" in body["sql"]
+    )
+
+
+def test_chart_of_another_model_ignores_filters_it_lacks(client):
+    r = client.post(
+        "/api/dashboards/sales/charts/stockouts_by_store",
+        json={"filters": {"year": ["2026"], "channel": ["Store"]}},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["model"] == "inventory" and "fct_inventory_weekly" in r.json()["sql"]
 
 
 @pytest.mark.parametrize(
@@ -33,7 +46,8 @@ def test_bad_requests(client, path, body, code):
 
 
 def test_dimension_values(client):
-    assert "Brasil" in client.get("/api/dimensions/country/values").json()
+    assert client.get("/api/dimensions/channel/values").json() == ["App", "Store", "Website"]
+    assert "Delivery" in client.get("/api/dimensions/topic/values").json()
 
 
 def test_mcp_endpoint_is_mounted(client):
@@ -49,6 +63,51 @@ async def test_mcp_tools_use_the_catalog(catalog):
     server = build_mcp(catalog)
     assert {t.name for t in await server.list_tools()} == {"list_metrics", "query_metrics"}
     res = await server.call_tool(
-        "query_metrics", {"metrics": ["revenue"], "dimensions": ["country"], "limit": 3}
+        "query_metrics", {"metrics": ["net_revenue"], "dimensions": ["region"], "limit": 3}
     )
-    assert "u.country AS country" in str(res)
+    assert "st.region AS region" in str(res)
+
+
+class FakeAgents:
+    model_name = "fake"
+    data_agent = True
+
+    def __init__(self):
+        self.calls = []
+
+    async def ask(self, question, context="", session_id="default", engine="semantic"):
+        from mirante.agent import Answer
+
+        self.calls.append((session_id, engine))
+        return Answer(text=f"{engine}: {question}", model="fake", queries=[])
+
+
+def test_ask_routes_to_the_chosen_engine_and_session(catalog):
+    agents = FakeAgents()
+    with TestClient(
+        create_app(catalog, agents, None), base_url="http://localhost:8080", headers={"X-Mirante": "1"}
+    ) as c:
+        assert c.get("/api/info").json()["data_agent"] is True
+        r = c.post("/api/ask", json={"question": "hi", "engine": "bigquery", "session_id": "abc-1"})
+        assert r.status_code == 200 and r.json()["text"] == "bigquery: hi"
+        assert agents.calls == [("bigquery-abc-1", "bigquery")]
+        assert c.post("/api/ask", json={"question": "hi", "session_id": "../x"}).status_code == 422
+
+
+def test_ask_is_off_without_agents(catalog):
+    with TestClient(
+        create_app(catalog, None, None), base_url="http://localhost:8080", headers={"X-Mirante": "1"}
+    ) as c:
+        assert c.post("/api/ask", json={"question": "hi"}).status_code == 503
+
+
+def test_changes_need_the_same_app_header(catalog):
+    with TestClient(create_app(catalog, None, web_dir=None)) as c:
+        r = c.post("/api/dashboards/sales/charts/margin_by_category", json={"filters": {}})
+        assert r.status_code == 403 and "X-Mirante" in r.json()["detail"]
+        assert c.get("/api/dashboards").status_code == 200  # reading needs nothing
+
+
+def test_filter_values_work_for_return_reason(client):
+    r = client.get("/api/dimensions/return_reason/values")
+    assert r.status_code == 200 and r.json()

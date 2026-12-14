@@ -1,99 +1,366 @@
-"""Answers questions with Gemini, using function calling. Its only tool is
-`Catalog.query`, the same door the dashboards use, so an answer can always be
-traced back to the SQL that produced it."""
+"""The workshop's agents, built with the Agent Development Kit (ADK).
+
+- `analyst`: answers in the chat. Official numbers come from the semantic layer
+  (`query_metrics`); with a BigQuery data agent configured, it can also ask the
+  `explorer` for questions the metrics do not cover, and says which numbers are which.
+- `designer`: writes new dashboards as YAML that only names metrics, checks
+  that every chart compiles, and saves them as drafts for a person to publish.
+  The analyst calls it when someone asks for a dashboard.
+- `explorer`: talks to the BigQuery data agent through ADK's own DataAgentToolset.
+  The "BigQuery data agent" engine in the chat runs it directly.
+
+The tools write what they ran into the session state (`queries`), so every answer
+can show its SQL.
+"""
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from importlib.resources import files
-from typing import Any, Literal, Protocol
+from typing import Any, Literal
 
+from google.adk.agents import LlmAgent
+from google.adk.agents.run_config import RunConfig, ToolThreadPoolConfig
+from google.adk.apps import App
+from google.adk.apps.app import EventsCompactionConfig
+from google.adk.models import BaseLlm, Gemini
+from google.adk.runners import Runner
+from google.adk.sessions import InMemorySessionService
+from google.adk.tools import BaseTool, FunctionTool, ToolContext
 from google.genai import types
 from pydantic import BaseModel, ValidationError
 
 from .catalog import Catalog, QueryResult
+from .designer import Drafts, check
 from .semantic import Request, RequestError
 
 PROMPT = files("mirante").joinpath("prompt.md").read_text()
-MAX_STEPS = 6  # model calls per question, so a loop cannot run up a bill
+EXPLORER_PROMPT = files("mirante").joinpath("explorer.md").read_text()
+DESIGNER_PROMPT = files("mirante").joinpath("designer.md").read_text()
+MAX_STEPS = 10  # model calls per agent and question; the last one must answer
+MAX_ROWS_TO_MODEL = 200  # rows a tool hands the model; the chat still shows the SQL
+MAX_SESSIONS = 300  # chats kept in memory; the oldest are dropped first
+APP = "mirante"
+DATA_AGENT_MODEL = "bigquery-data-agent"
 
-
-class Turn(BaseModel):
-    role: Literal["user", "model"]
-    text: str
+Engine = Literal["semantic", "bigquery"]
 
 
 class Answer(BaseModel):
     text: str
     model: str
     queries: list[QueryResult]
+    # True when part of the answer came from the data agent (exploratory, not official metrics).
+    delegated: bool = False
+    # Draft dashboards the designer saved while answering.
+    drafts: list[str] = []
 
 
-class LLM(Protocol):
-    """The part of the Gemini client the agent uses (`client.aio.models`, or a fake in tests)."""
+def _record(tool_context: ToolContext, result: QueryResult, delegated: bool = False) -> None:
+    # Assign a new list: ADK tracks state changes by assignment. Single-turn
+    # sub-agents run in the analyst's session, so their queries land there too.
+    tool_context.state["queries"] = [*tool_context.state.get("queries", []), result.model_dump(mode="json")]
+    if delegated:
+        tool_context.state["delegated"] = True
 
-    async def generate_content(
-        self, *, model: str, contents: list, config: Any
-    ) -> types.GenerateContentResponse: ...
 
+def semantic_tools(catalog: Catalog) -> list[FunctionTool]:
+    async def query_metrics(
+        metrics: list[str],
+        tool_context: ToolContext,
+        model: str = "",
+        dimensions: list[str] | None = None,
+        filters: dict[str, list[str]] | None = None,
+        order_by: str = "",
+        limit: int = 0,
+    ) -> dict[str, Any]:
+        """Computes official business metrics, optionally grouped and filtered by dimensions.
 
-class Agent:
-    def __init__(self, llm: LLM, model: str, catalog: Catalog):
-        self.llm, self.model, self.catalog = llm, model, catalog
+        Use only metric and dimension ids from list_metrics. One call uses one model.
 
-    @classmethod
-    def from_env(cls, model: str, catalog: Catalog) -> Agent:
-        """Gemini API (GEMINI_API_KEY) or Vertex AI (GOOGLE_GENAI_USE_VERTEXAI=true + project and location)."""
-        from google import genai
+        Args:
+            metrics: metric ids to compute, e.g. ["net_revenue"].
+            model: model id that owns the metrics (sales, inventory, nps); empty picks it from the metrics.
+            dimensions: dimension ids to group by, e.g. ["category"].
+            filters: dimension id to allowed values, e.g. {"year": ["2026"]}.
+            order_by: a requested metric or dimension id; prefix - for descending.
+            limit: max rows, default 100, at most 1000.
 
-        return cls(genai.Client().aio.models, model, catalog)
-
-    async def ask(self, question: str, context: str = "", history: list[Turn] | None = None) -> Answer:
-        if not question.strip():
-            raise ValueError("empty question")
-        contents: list[types.Content] = [
-            types.Content(role=t.role, parts=[types.Part(text=t.text)]) for t in history or []
-        ]
-        text = f"Context (what I am looking at): {context}\n\nQuestion: {question}" if context else question
-        contents.append(types.Content(role="user", parts=[types.Part(text=text)]))
-        config = types.GenerateContentConfig(
-            system_instruction=PROMPT,
-            tools=[types.Tool(function_declarations=[self._tool()])],
-            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-        )
-        answer = Answer(text="", model=self.model, queries=[])
-        for _ in range(MAX_STEPS):
-            resp = await self.llm.generate_content(model=self.model, contents=contents, config=config)
-            if not resp.candidates or resp.candidates[0].content is None:
-                raise RuntimeError("model returned no answer")
-            calls = resp.function_calls or []
-            if not calls:
-                answer.text = resp.text or ""
-                return answer
-            contents.append(resp.candidates[0].content)  # keep it as is: it may carry thought signatures
-            parts = []
-            for call in calls:
-                part = types.Part.from_function_response(
-                    name=call.name, response=await self._call(call, answer)
-                )
-                part.function_response.id = call.id
-                parts.append(part)
-            contents.append(types.Content(role="user", parts=parts))
-        raise RuntimeError(f"no answer after {MAX_STEPS} steps; try a more specific question")
-
-    async def _call(self, call: types.FunctionCall, answer: Answer) -> dict:
-        if call.name != "query_metrics":
-            return {"error": f"unknown tool {call.name}"}
+        Returns:
+            columns and rows, or an error that lists the valid ids.
+        """
         try:
-            res = await self.catalog.query(Request.model_validate(call.args or {}))
+            req = Request(
+                model=model,
+                metrics=metrics,
+                dimensions=dimensions or [],
+                filters=filters or {},
+                order_by=order_by,
+                limit=limit,
+            )
+            res = await catalog.query(req)
         except (RequestError, ValidationError) as e:
             return {"error": str(e)}  # names the valid ids, so the model can try again
-        answer.queries.append(res)
-        return {"columns": res.columns, "rows": res.rows}
+        except Exception as e:  # noqa: BLE001  BigQuery: byte cap, timeout, permission; the model can retry smaller
+            return {"error": f"the query failed in BigQuery: {str(e)[:500]}"}
+        _record(tool_context, res)
+        out: dict[str, Any] = {"columns": res.columns, "rows": res.rows[:MAX_ROWS_TO_MODEL]}
+        if len(res.rows) > MAX_ROWS_TO_MODEL:
+            out["note"] = (
+                f"first {MAX_ROWS_TO_MODEL} of {len(res.rows)} rows; filter or aggregate for the rest"
+            )
+        return out
 
-    def _tool(self) -> types.FunctionDeclaration:
-        return types.FunctionDeclaration(
-            name="query_metrics",
-            description="Compute business metrics, optionally grouped and filtered by dimensions. "
-            "Returns columns and rows.\n\n" + self.catalog.model.describe(),
-            parameters_json_schema=Request.model_json_schema(),
+    def list_metrics() -> str:
+        """Lists the models with their metrics, dimensions, synonyms and example questions."""
+        return catalog.describe()
+
+    return [FunctionTool(query_metrics), FunctionTool(list_metrics)]
+
+
+def designer_tools(catalog: Catalog, drafts: Drafts) -> list[FunctionTool]:
+    def check_dashboard(dashboard_yaml: str) -> dict[str, Any]:
+        """Checks a dashboard written as YAML: its fields, and that every chart compiles.
+
+        Args:
+            dashboard_yaml: the whole dashboard, as YAML.
+
+        Returns:
+            ok, or errors that name the item, like charts[2].type.
+        """
+        d, errors = check(dashboard_yaml, catalog)
+        return {"errors": errors} if d is None else {"ok": True, "charts": [c.id for c in d.charts]}
+
+    def save_draft(dashboard_id: str, dashboard_yaml: str, tool_context: ToolContext) -> dict[str, Any]:
+        """Saves a checked dashboard as a draft. A person reviews and publishes it.
+
+        Args:
+            dashboard_id: a new snake_case id, like returns_overview.
+            dashboard_yaml: the whole dashboard, as YAML.
+
+        Returns:
+            the saved draft's id, or errors to fix first.
+        """
+        d, errors = drafts.save(dashboard_id, dashboard_yaml)
+        if d is None:
+            return {"errors": errors}
+        tool_context.state["drafts"] = [*tool_context.state.get("drafts", []), d.id]
+        return {"saved": d.id, "title": d.title, "charts": len(d.charts)}
+
+    def list_dashboards() -> list[dict[str, Any]]:
+        """Lists the dashboards that exist, with their charts, so a new one does not repeat them."""
+        return [
+            {"id": d.id, "title": d.title, "draft": d.draft, "charts": [c.title or c.id for c in d.charts]}
+            for d in catalog.dashboards.values()
+        ]
+
+    return [FunctionTool(check_dashboard), FunctionTool(save_draft), FunctionTool(list_dashboards)]
+
+
+def data_agent_tools(data_agent: str) -> tuple[list, Any, Any]:
+    """ADK's own BigQuery data agent toolset, limited to asking the one agent we built."""
+    import google.auth
+    from google.adk.tools.data_agent import DataAgentCredentialsConfig, DataAgentToolset
+
+    creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+    toolset = DataAgentToolset(
+        tool_filter=["ask_data_agent"],
+        credentials_config=DataAgentCredentialsConfig(credentials=creds),
+    )
+    return [toolset], pin_data_agent(data_agent), record_data_agent
+
+
+def pin_data_agent(name: str):
+    def before(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> None:
+        if tool.name == "ask_data_agent":
+            args["data_agent_name"] = name  # the model cannot point it at another agent
+
+    return before
+
+
+def record_data_agent(
+    tool: BaseTool, args: dict[str, Any], tool_context: ToolContext, tool_response: Any
+) -> None:
+    if tool.name != "ask_data_agent" or not isinstance(tool_response, dict):
+        return
+    sql, columns, rows = "", [], []
+    for step in tool_response.get("response") or []:
+        if not isinstance(step, dict):
+            continue
+        sql = (step.get("data") or {}).get("generatedSql") or sql
+        got = step.get("Data Retrieved")
+        if isinstance(got, dict):  # it can also be a plain text note
+            columns, rows = got.get("headers") or [], got.get("rows") or []
+    if sql:
+        res = QueryResult(
+            model=DATA_AGENT_MODEL, columns=columns, rows=rows, sql=sql, source="bigquery", bytes_processed=0
+        )
+        _record(tool_context, res, delegated=True)
+    return
+
+
+def _steps_key(callback_context: Any) -> str:
+    return f"temp:llm_calls:{callback_context.agent_name}"
+
+
+def start_step_count(callback_context: Any) -> None:
+    """Each agent run gets its own budget: a sub-agent does not inherit the
+    calls its parent already made."""
+    callback_context.state[_steps_key(callback_context)] = 0
+
+
+def answer_on_last_step(callback_context: Any, llm_request: Any) -> None:
+    """On an agent's last allowed model call, take the tools away so it answers
+    with what it has, instead of failing with "too many calls"."""
+    n = callback_context.state.get(_steps_key(callback_context), 0) + 1
+    callback_context.state[_steps_key(callback_context)] = n
+    if n >= MAX_STEPS:
+        llm_request.config.tools = None
+        llm_request.tools_dict.clear()
+        llm_request.contents.append(
+            types.Content(
+                role="user", parts=[types.Part(text="Answer now with the numbers you already have.")]
+            )
+        )
+
+
+class Agents:
+    """Builds the ADK agents and runs one question in a session."""
+
+    def __init__(
+        self,
+        model: str | BaseLlm,
+        catalog: Catalog,
+        data_agent: str | None = None,
+        *,
+        drafts: Drafts | None = None,
+        explorer_tools: tuple[list, Any, Any] | None = None,
+    ):
+        self.model_name = model if isinstance(model, str) else model.model
+        if isinstance(model, str):
+            # a class asks many questions at once: retry rate limits and brief network errors
+            model = Gemini(model=model, retry_options=types.HttpRetryOptions(attempts=4, initial_delay=1.0))
+        self.catalog = catalog
+        # explorer and designer are single-turn sub-agents: ADK exposes each as a
+        # tool of the analyst and runs it inline, in the analyst's session.
+        sub_agents: list[LlmAgent] = []
+        self.explorer: LlmAgent | None = None
+        explorer = None
+        if data_agent or explorer_tools:
+            toolset, before, after = explorer_tools or data_agent_tools(data_agent or "")
+
+            def explorer(mode: str | None = None) -> LlmAgent:
+                return LlmAgent(
+                    name="explorer",
+                    model=model,
+                    mode=mode,
+                    description="Explores the warehouse through the BigQuery data agent, which writes its own "
+                    "SQL. Use it only for questions the official metrics cannot answer. Its numbers are "
+                    "exploratory.",
+                    instruction=lambda _ctx: EXPLORER_PROMPT,  # a provider: no {placeholder} templating
+                    tools=list(toolset),
+                    before_agent_callback=start_step_count,
+                    before_tool_callback=before,
+                    before_model_callback=answer_on_last_step,
+                    after_tool_callback=after,
+                )
+
+            sub_agents.append(explorer("single_turn"))
+        self.designer: LlmAgent | None = None
+        if drafts is not None:
+            self.designer = LlmAgent(
+                name="designer",
+                model=model,
+                mode="single_turn",
+                description="Writes a new dashboard from a request, checks that every chart compiles, and saves "
+                "it as a draft that a person publishes. Use it when someone asks for a dashboard or a chart page.",
+                instruction=lambda _ctx: DESIGNER_PROMPT + "\n\n# Metrics\n\n" + catalog.describe(),
+                tools=[*designer_tools(catalog, drafts), semantic_tools(catalog)[1]],
+                before_agent_callback=start_step_count,
+                before_model_callback=answer_on_last_step,
+            )
+            sub_agents.append(self.designer)
+        self.analyst = LlmAgent(
+            name="analyst",
+            model=model,
+            description="Answers business questions with the official metrics.",
+            instruction=lambda _ctx: PROMPT + "\n\n# Metrics\n\n" + catalog.describe(),
+            tools=semantic_tools(catalog),
+            sub_agents=sub_agents,
+            before_agent_callback=start_step_count,
+            before_model_callback=answer_on_last_step,
+        )
+        self.sessions = InMemorySessionService()
+        self._recent: OrderedDict[tuple[str, str], None] = OrderedDict()
+        self.runners = {"semantic": self._runner(self._app(APP, self.analyst))}
+        if explorer is not None:
+            # the chat's "BigQuery data agent" engine talks to its own explorer, as a root agent
+            self.explorer = explorer()
+            self.runners["bigquery"] = self._runner(self._app(APP + "_explorer", self.explorer))
+
+    def _app(self, name: str, root: LlmAgent) -> App:
+        # long chats: every 5 questions ADK summarizes the older turns, so the
+        # prompt (and its cost) stops growing with the conversation
+        return App(
+            name=name,
+            root_agent=root,
+            events_compaction_config=EventsCompactionConfig(compaction_interval=5, overlap_size=1),
+        )
+
+    def _runner(self, app: App) -> Runner:
+        return Runner(app=app, session_service=self.sessions, auto_create_session=True)
+
+    async def _keep(self, app_name: str, session_id: str) -> None:
+        """Remembers the session as the most recent and drops the oldest past MAX_SESSIONS."""
+        key = (app_name, session_id)
+        self._recent[key] = None
+        self._recent.move_to_end(key)
+        while len(self._recent) > MAX_SESSIONS:
+            (old_app, old_id), _ = self._recent.popitem(last=False)
+            await self.sessions.delete_session(app_name=old_app, user_id="workshop", session_id=old_id)
+
+    @property
+    def data_agent(self) -> bool:
+        return self.explorer is not None
+
+    async def ask(
+        self, question: str, context: str = "", session_id: str = "default", engine: Engine = "semantic"
+    ) -> Answer:
+        if not question.strip():
+            raise ValueError("empty question")
+        runner = self.runners.get(engine)
+        if runner is None:
+            raise ValueError(f"engine {engine} is not configured")
+        await self._keep(runner.app_name, session_id)
+        text = f"Context (what I am looking at): {context}\n\nQuestion: {question}" if context else question
+        final = ""
+        async for event in runner.run_async(
+            user_id="workshop",
+            session_id=session_id,
+            new_message=types.Content(role="user", parts=[types.Part(text=text)]),
+            state_delta={
+                "queries": [],
+                "delegated": False,
+                "drafts": [],
+            },  # fresh provenance for this question
+            run_config=RunConfig(
+                max_llm_calls=3 * MAX_STEPS,  # a hard stop above all the agents
+                # the data agent tool is synchronous: run it in a thread, so one
+                # exploratory question does not freeze every other chart and chat
+                tool_thread_pool_config=ToolThreadPoolConfig(max_workers=8),
+            ),
+        ):
+            if event.is_final_response() and event.content and event.content.parts:
+                final = "".join(p.text or "" for p in event.content.parts if not p.thought)
+        session = await self.sessions.get_session(
+            app_name=runner.app_name, user_id="workshop", session_id=session_id
+        )
+        state = session.state if session else {}
+        queries = [QueryResult.model_validate(q) for q in state.get("queries", [])]
+        return Answer(
+            text=final,
+            model=self.model_name if engine == "semantic" else DATA_AGENT_MODEL,
+            queries=queries,
+            delegated=bool(state.get("delegated")) or engine == "bigquery",
+            drafts=list(state.get("drafts", [])),
         )
