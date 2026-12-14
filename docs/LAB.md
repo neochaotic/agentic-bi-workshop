@@ -54,8 +54,10 @@ gcloud projects describe "$PROJECT_ID" --format='value(projectId,lifecycleState)
 
 **Check:** the last line prints your project id and `ACTIVE`.
 
-`~/mirante.env` keeps your settings. Cloud Shell forgets variables when it
-restarts, so every block below starts with `source ~/mirante.env`.
+`~/mirante.env` keeps your settings. Cloud Shell disconnects after about an
+hour without use and forgets variables when it restarts; your home folder
+(this file and the code) stays. That is why every block below starts with
+`source ~/mirante.env`.
 
 > **New project.** Create it and link a billing account (list them with
 > `gcloud billing accounts list`):
@@ -96,7 +98,9 @@ gcloud services list --enabled --format='value(config.name)' \
   | grep -E 'bigquery.googleapis|dataplex|geminidataanalytics|cloudaicompanion|aiplatform|cloudresourcemanager' | sort
 ```
 
-**Check:** six lines, one per API. It can take a minute.
+**Check:** six lines, one per API. It can take a minute or two. A newly
+enabled API can answer `403` for a few minutes: if a later task fails with
+`403` right after this one, wait 2 minutes and run it again.
 
 | API | Used for |
 |---|---|
