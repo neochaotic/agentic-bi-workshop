@@ -76,7 +76,9 @@ def test_drafts_load_again_at_start(catalog, drafts):
 def test_api_lists_publishes_and_discards_drafts(catalog, drafts):
     drafts.save("returns_overview", GOOD)
     drafts.save("returns_two", GOOD)
-    with TestClient(create_app(catalog, None, None, drafts), base_url="http://localhost:8080", headers={"X-Mirante": "1"}) as c:
+    with TestClient(
+        create_app(catalog, None, None, drafts), base_url="http://localhost:8080", headers={"X-Mirante": "1"}
+    ) as c:
         listed = c.get("/api/dashboards").json()
         assert listed[0] == {"id": "sales", "title": "Maré retail", "draft": False}  # published first
         assert c.get("/api/dashboards/returns_overview").json()["draft"] is True

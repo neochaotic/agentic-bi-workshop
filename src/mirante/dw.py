@@ -45,6 +45,8 @@ class Settings:
         self.location = os.getenv("MIRANTE_BQ_LOCATION", "US")
         self.glossary_location = os.getenv("MIRANTE_GLOSSARY_LOCATION", "global")
         self.agent_location = os.getenv("MIRANTE_AGENT_LOCATION", "global")
+        # data scans need a single region; one in the dataset's multi-region can read it
+        self.scan_location = os.getenv("MIRANTE_SCAN_LOCATION", "us-central1")
 
     @property
     def catalog_location(self) -> str:
@@ -484,7 +486,7 @@ def profile(s: Settings) -> None:
     from google.cloud import dataplex_v1 as dp
 
     client = dp.DataScanServiceClient()
-    parent = f"projects/{s.project}/locations/{s.location.lower()}"
+    parent = f"projects/{s.project}/locations/{s.scan_location}"
     jobs = {}
     for table, pct in PROFILED.items():
         name = f"{parent}/dataScans/{_scan_id(table)}"
@@ -507,7 +509,11 @@ def profile(s: Settings) -> None:
     while pending:
         time.sleep(10)
         for table, job_name in list(pending.items()):
-            job = client.get_data_scan_job(name=job_name, view=dp.GetDataScanJobRequest.DataScanJobView.FULL)
+            job = client.get_data_scan_job(
+                request=dp.GetDataScanJobRequest(
+                    name=job_name, view=dp.GetDataScanJobRequest.DataScanJobView.FULL
+                )
+            )
             if job.state in (job.State.SUCCEEDED, job.State.FAILED, job.State.CANCELLED):
                 del pending[table]
                 fields = len(job.data_profile_result.profile.fields) if job.data_profile_result else 0
@@ -535,7 +541,7 @@ def clean(s: Settings) -> None:
 
     scans = dp.DataScanServiceClient()
     for table in PROFILED:
-        name = f"projects/{s.project}/locations/{s.location.lower()}/dataScans/{_scan_id(table)}"
+        name = f"projects/{s.project}/locations/{s.scan_location}/dataScans/{_scan_id(table)}"
         gone(f"profile scan {table}", scans.delete_data_scan, name=name)
     agents = gda.DataAgentServiceClient()
     live, _ = _agent_ids(agents, f"projects/{s.project}/locations/{s.agent_location}")

@@ -7,7 +7,9 @@ from mirante.mcp_server import build_mcp
 
 @pytest.fixture
 def client(catalog):
-    with TestClient(create_app(catalog, None, web_dir=None), base_url="http://localhost:8080", headers={"X-Mirante": "1"}) as c:
+    with TestClient(
+        create_app(catalog, None, web_dir=None), base_url="http://localhost:8080", headers={"X-Mirante": "1"}
+    ) as c:
         yield c
 
 
@@ -82,7 +84,9 @@ class FakeAgents:
 
 def test_ask_routes_to_the_chosen_engine_and_session(catalog):
     agents = FakeAgents()
-    with TestClient(create_app(catalog, agents, None), base_url="http://localhost:8080", headers={"X-Mirante": "1"}) as c:
+    with TestClient(
+        create_app(catalog, agents, None), base_url="http://localhost:8080", headers={"X-Mirante": "1"}
+    ) as c:
         assert c.get("/api/info").json()["data_agent"] is True
         r = c.post("/api/ask", json={"question": "hi", "engine": "bigquery", "session_id": "abc-1"})
         assert r.status_code == 200 and r.json()["text"] == "bigquery: hi"
@@ -91,7 +95,9 @@ def test_ask_routes_to_the_chosen_engine_and_session(catalog):
 
 
 def test_ask_is_off_without_agents(catalog):
-    with TestClient(create_app(catalog, None, None), base_url="http://localhost:8080", headers={"X-Mirante": "1"}) as c:
+    with TestClient(
+        create_app(catalog, None, None), base_url="http://localhost:8080", headers={"X-Mirante": "1"}
+    ) as c:
         assert c.post("/api/ask", json={"question": "hi"}).status_code == 503
 
 

@@ -377,7 +377,7 @@ chat with it there.
 > Knowledge Catalog publishes it on the table's page (BigQuery Studio ›
 > `fct_sales` › **Data profile**), so people and agents see what the data
 > really holds, not only what the descriptions say. It reads a 10% sample of
-> `fct_sales` and the whole of the two smaller facts. ⏱ commands: PROFILE_TIME
+> `fct_sales` and the whole of the two smaller facts. ⏱ commands: about 4 min (most of it creating the scans the first time)
 >
 > ```bash
 > source ~/mirante.env
