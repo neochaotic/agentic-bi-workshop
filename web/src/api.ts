@@ -22,11 +22,13 @@ export interface Dashboard {
   question?: string;
   filters: { dimension: string; label: string; default: string[] | null }[];
   charts: Chart[];
+  draft?: boolean;
 }
+export interface DashboardRef { id: string; title: string; draft: boolean }
 export interface QueryResult { model: string; columns: string[]; rows: unknown[][]; sql: string; source: string; bytes_processed: number }
 export interface Info { source: string; agent: boolean; agent_model: string; data_agent: boolean }
 export type Engine = "semantic" | "bigquery";
-export interface Answer { text: string; model: string; queries: QueryResult[]; delegated?: boolean }
+export interface Answer { text: string; model: string; queries: QueryResult[]; delegated?: boolean; drafts?: string[] }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
@@ -44,10 +46,12 @@ const post = (body: unknown): RequestInit => ({
 export const api = {
   info: () => call<Info>("/api/info"),
   model: () => call<Model>("/api/model"),
-  dashboards: () => call<{ id: string; title: string }[]>("/api/dashboards"),
+  dashboards: () => call<DashboardRef[]>("/api/dashboards"),
   dashboard: (id: string) => call<Dashboard>(`/api/dashboards/${encodeURIComponent(id)}`),
   chart: (dash: string, chart: string, filters: Filters) =>
     call<QueryResult>(`/api/dashboards/${encodeURIComponent(dash)}/charts/${encodeURIComponent(chart)}`, post({ filters })),
+  publish: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}/publish`, { method: "POST" }),
+  discard: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}`, { method: "DELETE" }),
   values: (dimension: string) => call<unknown[]>(`/api/dimensions/${encodeURIComponent(dimension)}/values`),
   ask: (body: { question: string; session_id: string; dashboard: string; chart?: string; filters: Filters; engine: Engine }) =>
     call<Answer>("/api/ask", post(body)),

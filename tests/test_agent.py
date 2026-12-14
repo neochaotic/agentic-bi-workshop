@@ -152,3 +152,39 @@ def test_record_ignores_other_tools():
 
 
 _ = ToolContext  # imported for readers: tools receive it by name
+
+
+async def test_designer_drafts_a_dashboard_for_the_analyst(catalog, tmp_path):
+    from mirante.designer import Drafts
+
+    bad = "title: Returns\nmodel: sales\ncharts:\n  - {id: a, type: pie, metrics: [return_rate]}\n"
+    good = bad.replace("pie", "kpi")
+
+    class Both(Script):
+        async def generate_content_async(self, llm_request, stream=False):
+            self.seen.append(llm_request)
+            who = (
+                "designer"
+                if "You design dashboards" in str(llm_request.config.system_instruction)
+                else "analyst"
+            )
+            yield LlmResponse(content=self.steps[who].pop(0))
+
+    llm = Both(
+        steps={
+            "analyst": [
+                call("designer", request="a returns dashboard"),
+                text("Draft returns_overview is ready."),
+            ],
+            "designer": [
+                call("check_dashboard", dashboard_yaml=bad),
+                call("save_draft", dashboard_id="returns_overview", dashboard_yaml=good),
+                text("Saved returns_overview."),
+            ],
+        }
+    )
+    agents = Agents(llm, catalog, drafts=Drafts(catalog, tmp_path, tmp_path / "drafts"))
+    ans = await agents.ask("make me a returns dashboard")
+    assert ans.drafts == ["returns_overview"] and catalog.dashboards["returns_overview"].draft
+    errors = next(r.response for r in responses(llm, 2) if r.name == "check_dashboard")["errors"]
+    assert "charts[0].type" in errors[0]  # the designer saw what to fix

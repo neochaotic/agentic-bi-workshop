@@ -1,0 +1,86 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from mirante.app import create_app
+from mirante.designer import DraftError, Drafts, check
+
+GOOD = """
+title: Returns
+model: sales
+filters:
+  - dimension: year
+    default: ["2026"]
+charts:
+  - id: headline
+    type: kpi
+    metrics: [return_rate, refunds]
+  - id: by_category
+    type: bar
+    metrics: [return_rate]
+    dimensions: [category]
+    order_by: -return_rate
+  - id: stockouts
+    model: inventory
+    type: table
+    metrics: [stockout_rate]
+    dimensions: [store]
+"""
+
+
+@pytest.fixture
+def drafts(catalog, tmp_path):
+    return Drafts(catalog, tmp_path, tmp_path / "drafts")
+
+
+def test_check_accepts_a_good_dashboard(catalog):
+    d, errors = check(GOOD, catalog)
+    assert errors == [] and [c.model for c in d.charts] == ["sales", "sales", "inventory"]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("title: [", "not valid YAML"),
+        (GOOD.replace("type: bar", "type: pie"), "charts[1].type"),
+        (GOOD.replace("[return_rate]", "[profit]"), "chart 'by_category'"),
+        (GOOD.replace("dimensions: [category]", "dimensions: []"), "exactly one dimension"),
+        (GOOD.replace("dimension: year", "dimension: planet"), "unknown dimension"),
+    ],
+)
+def test_check_names_what_is_wrong(catalog, text, expected):
+    d, errors = check(text, catalog)
+    assert d is None and expected in errors[0]
+
+
+def test_draft_is_saved_then_published(catalog, drafts, tmp_path):
+    d, errors = drafts.save("returns_overview", GOOD)
+    assert errors == [] and d.draft and (tmp_path / "drafts" / "returns_overview.yaml").exists()
+    drafts.publish("returns_overview")
+    assert (tmp_path / "returns_overview.yaml").exists() and not catalog.dashboards["returns_overview"].draft
+    with pytest.raises(DraftError):
+        drafts.publish("returns_overview")  # already published
+
+
+def test_drafts_never_replace_a_published_dashboard(drafts):
+    assert drafts.save("sales", GOOD)[1][0].startswith("'sales' is a published")
+    assert "snake_case" in drafts.save("../etc", GOOD)[1][0]
+
+
+def test_drafts_load_again_at_start(catalog, drafts):
+    drafts.save("returns_overview", GOOD)
+    del catalog.dashboards["returns_overview"]
+    drafts.load()
+    assert catalog.dashboards["returns_overview"].draft
+
+
+def test_api_lists_publishes_and_discards_drafts(catalog, drafts):
+    drafts.save("returns_overview", GOOD)
+    drafts.save("returns_two", GOOD)
+    with TestClient(create_app(catalog, None, None, drafts), base_url="http://localhost:8080") as c:
+        listed = c.get("/api/dashboards").json()
+        assert listed[0] == {"id": "sales", "title": "Maré retail", "draft": False}  # published first
+        assert c.get("/api/dashboards/returns_overview").json()["draft"] is True
+        assert c.post("/api/dashboards/returns_overview/publish").status_code == 200
+        assert c.delete("/api/dashboards/returns_two").status_code == 200
+        assert c.delete("/api/dashboards/sales").status_code == 409  # only drafts can be discarded
+        assert {d["id"] for d in c.get("/api/dashboards").json()} == {"sales", "returns_overview"}

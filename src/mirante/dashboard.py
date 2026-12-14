@@ -54,6 +54,8 @@ class Dashboard(BaseModel):
     model: str
     filters: list[Filter] = Field(default_factory=list)
     charts: list[Chart] = Field(default_factory=list)
+    # Written by the designer agent and not yet published by a person.
+    draft: bool = False
 
     def chart(self, id_: str) -> Chart | None:
         return next((c for c in self.charts if c.id == id_), None)

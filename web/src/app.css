@@ -79,3 +79,8 @@ details summary { color: var(--brand); font-weight: 600; cursor: pointer; }
 .seg { flex: 1; font-size: 12px; padding: 7px 8px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-muted); border-radius: 8px; }
 .seg.on { background: var(--brand); color: var(--on-brand); border-color: var(--brand); font-weight: 600; }
 .who { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; }
+
+.picker select { background: var(--header-chip); color: var(--header-text); border: 0; border-radius: 8px; padding: 6px 10px; font: inherit; }
+.draft-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; background: color-mix(in srgb, var(--accent) 18%, transparent); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; }
+.draft-actions { display: flex; gap: 10px; align-items: center; }
+.draft-link { margin-top: 8px; }

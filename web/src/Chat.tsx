@@ -10,10 +10,11 @@ interface Props {
   filters: Filters;
   chart: Chart | null;
   onClearChart: () => void;
+  onOpenDashboard: (id: string) => void;
 }
 
 /** The agent panel. The server keeps the conversation in an ADK session; the browser only names it. */
-export function Chat({ info, questions, dashboard, filters, chart, onClearChart }: Props) {
+export function Chat({ info, questions, dashboard, filters, chart, onClearChart, onOpenDashboard }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -75,6 +76,9 @@ export function Chat({ info, questions, dashboard, filters, chart, onClearChart 
           <div key={i} className={`bubble ${m.role}${m.error ? " error" : ""}`}>
             {m.role === "model" && <span className="who">{m.engine === "semantic" ? "Semantic agent" : "BigQuery data agent"}</span>}
             <p>{m.text}</p>
+            {m.answer?.drafts?.map((id) => (
+              <button key={id} className="chip draft-link" onClick={() => onOpenDashboard(id)}>Open draft: {id}</button>
+            ))}
             {m.answer && m.answer.queries.length > 0 && <Provenance answer={m.answer} />}
           </div>
         ))}

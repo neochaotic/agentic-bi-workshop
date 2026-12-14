@@ -3,6 +3,9 @@
 - `analyst`: answers in the chat. Official numbers come from the semantic layer
   (`query_metrics`); with a BigQuery data agent configured, it can also ask the
   `explorer` for questions the metrics do not cover, and says which numbers are which.
+- `designer`: writes new dashboards as YAML that only names metrics, checks
+  that every chart compiles, and saves them as drafts for a person to publish.
+  The analyst calls it when someone asks for a dashboard.
 - `explorer`: talks to the BigQuery data agent through ADK's own DataAgentToolset.
   The "BigQuery data agent" engine in the chat runs it directly.
 
@@ -26,11 +29,13 @@ from google.genai import types
 from pydantic import BaseModel, ValidationError
 
 from .catalog import Catalog, QueryResult
+from .designer import Drafts, check
 from .semantic import Request, RequestError
 
 PROMPT = files("mirante").joinpath("prompt.md").read_text()
 EXPLORER_PROMPT = files("mirante").joinpath("explorer.md").read_text()
-MAX_STEPS = 8  # model calls per agent and question; the last one must answer
+DESIGNER_PROMPT = files("mirante").joinpath("designer.md").read_text()
+MAX_STEPS = 10  # model calls per agent and question; the last one must answer
 APP = "mirante"
 DATA_AGENT_MODEL = "bigquery-data-agent"
 
@@ -43,6 +48,8 @@ class Answer(BaseModel):
     queries: list[QueryResult]
     # True when part of the answer came from the data agent (exploratory, not official metrics).
     delegated: bool = False
+    # Draft dashboards the designer saved while answering.
+    drafts: list[str] = []
 
 
 def _record(tool_context: ToolContext, result: QueryResult, delegated: bool = False) -> None:
@@ -98,6 +105,45 @@ def semantic_tools(catalog: Catalog) -> list[FunctionTool]:
         return catalog.describe()
 
     return [FunctionTool(query_metrics), FunctionTool(list_metrics)]
+
+
+def designer_tools(catalog: Catalog, drafts: Drafts) -> list[FunctionTool]:
+    def check_dashboard(dashboard_yaml: str) -> dict[str, Any]:
+        """Checks a dashboard written as YAML: its fields, and that every chart compiles.
+
+        Args:
+            dashboard_yaml: the whole dashboard, as YAML.
+
+        Returns:
+            ok, or errors that name the item, like charts[2].type.
+        """
+        d, errors = check(dashboard_yaml, catalog)
+        return {"errors": errors} if d is None else {"ok": True, "charts": [c.id for c in d.charts]}
+
+    def save_draft(dashboard_id: str, dashboard_yaml: str, tool_context: ToolContext) -> dict[str, Any]:
+        """Saves a checked dashboard as a draft. A person reviews and publishes it.
+
+        Args:
+            dashboard_id: a new snake_case id, like returns_overview.
+            dashboard_yaml: the whole dashboard, as YAML.
+
+        Returns:
+            the saved draft's id, or errors to fix first.
+        """
+        d, errors = drafts.save(dashboard_id, dashboard_yaml)
+        if d is None:
+            return {"errors": errors}
+        tool_context.state["drafts"] = [*tool_context.state.get("drafts", []), d.id]
+        return {"saved": d.id, "title": d.title, "charts": len(d.charts)}
+
+    def list_dashboards() -> list[dict[str, Any]]:
+        """Lists the dashboards that exist, with their charts, so a new one does not repeat them."""
+        return [
+            {"id": d.id, "title": d.title, "draft": d.draft, "charts": [c.title or c.id for c in d.charts]}
+            for d in catalog.dashboards.values()
+        ]
+
+    return [FunctionTool(check_dashboard), FunctionTool(save_draft), FunctionTool(list_dashboards)]
 
 
 def data_agent_tools(data_agent: str) -> tuple[list, Any, Any]:
@@ -165,6 +211,7 @@ class Agents:
         catalog: Catalog,
         data_agent: str | None = None,
         *,
+        drafts: Drafts | None = None,
         explorer_tools: tuple[list, Any, Any] | None = None,
     ):
         self.model_name = model if isinstance(model, str) else model.model
@@ -185,6 +232,18 @@ class Agents:
                 after_tool_callback=after,
             )
             tools.append(AgentTool(agent=self.explorer))
+        self.designer: LlmAgent | None = None
+        if drafts is not None:
+            self.designer = LlmAgent(
+                name="designer",
+                model=model,
+                description="Writes a new dashboard from a request, checks that every chart compiles, and saves "
+                "it as a draft that a person publishes. Use it when someone asks for a dashboard or a chart page.",
+                instruction=lambda _ctx: DESIGNER_PROMPT + "\n\n# Metrics\n\n" + catalog.describe(),
+                tools=[*designer_tools(catalog, drafts), semantic_tools(catalog)[1]],
+                before_model_callback=answer_on_last_step,
+            )
+            tools.append(AgentTool(agent=self.designer))
         self.analyst = LlmAgent(
             name="analyst",
             model=model,
@@ -219,7 +278,11 @@ class Agents:
             user_id="workshop",
             session_id=session_id,
             new_message=types.Content(role="user", parts=[types.Part(text=text)]),
-            state_delta={"queries": [], "delegated": False},  # fresh provenance for this question
+            state_delta={
+                "queries": [],
+                "delegated": False,
+                "drafts": [],
+            },  # fresh provenance for this question
             run_config=RunConfig(max_llm_calls=3 * MAX_STEPS),  # a hard stop above both agents,
         ):
             if event.is_final_response() and event.content and event.content.parts:
@@ -234,4 +297,5 @@ class Agents:
             model=self.model_name if engine == "semantic" else DATA_AGENT_MODEL,
             queries=queries,
             delegated=bool(state.get("delegated")) or engine == "bigquery",
+            drafts=list(state.get("drafts", [])),
         )

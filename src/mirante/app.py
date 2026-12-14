@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .agent import Agents, Answer
 from .catalog import Catalog, QueryResult
+from .designer import DraftError, Drafts
 from .mcp_server import build_mcp
 from .semantic import Request, RequestError
 
@@ -39,7 +40,12 @@ class AskBody(BaseModel):
     filters: dict[str, list[str]] = Field(default_factory=dict)
 
 
-def create_app(catalog: Catalog, agents: Agents | None = None, web_dir: str | None = "web/dist") -> FastAPI:
+def create_app(
+    catalog: Catalog,
+    agents: Agents | None = None,
+    web_dir: str | None = "web/dist",
+    drafts: Drafts | None = None,
+) -> FastAPI:
     mcp_app = build_mcp(catalog).streamable_http_app(streamable_http_path="/", stateless_http=True)
 
     @asynccontextmanager
@@ -79,8 +85,31 @@ def create_app(catalog: Catalog, agents: Agents | None = None, web_dir: str | No
     @app.get("/api/dashboards")
     def list_dashboards():
         return sorted(
-            ({"id": k, "title": d.title} for k, d in catalog.dashboards.items()), key=lambda x: x["title"]
+            ({"id": k, "title": d.title, "draft": d.draft} for k, d in catalog.dashboards.items()),
+            key=lambda x: (x["draft"], x["title"]),
         )
+
+    def draft_action(id_: str, action: str):
+        if drafts is None:
+            raise HTTPException(503, "drafts are off")
+        try:
+            if action == "publish":
+                drafts.publish(id_)
+            else:
+                drafts.discard(id_)
+        except DraftError as e:
+            raise HTTPException(409, str(e)) from None
+        return {"id": id_, "status": "published" if action == "publish" else "discarded"}
+
+    # A person publishes what the designer agent drafted. The workshop app has no
+    # sign-in: in a real product this is where the reviewer's role is checked.
+    @app.post("/api/dashboards/{id_}/publish")
+    def publish(id_: str):
+        return draft_action(id_, "publish")
+
+    @app.delete("/api/dashboards/{id_}")
+    def discard(id_: str):
+        return draft_action(id_, "discard")
 
     @app.get("/api/dashboards/{id_}")
     def get_dashboard(id_: str):
