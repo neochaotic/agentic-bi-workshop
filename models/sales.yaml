@@ -1,0 +1,76 @@
+# The semantic model for the workshop: an online clothing store.
+# Data: the public BigQuery dataset bigquery-public-data.thelook_ecommerce
+# (synthetic data published by Google; free to query within the free tier).
+#
+# Every number in the dashboards and in the agent's answers comes from the
+# SQL expressions below. Change a metric here and both change together.
+name: sales
+description: Online store sales (order items, products and customers).
+
+# FROM clause shared by every query. Aliases: oi = order item, p = product, u = customer.
+source: |
+  `bigquery-public-data.thelook_ecommerce.order_items` AS oi
+  JOIN `bigquery-public-data.thelook_ecommerce.products` AS p ON p.id = oi.product_id
+  JOIN `bigquery-public-data.thelook_ecommerce.users` AS u ON u.id = oi.user_id
+
+# Applied to every query.
+where: oi.status != 'Cancelled'
+
+dimensions:
+  year:
+    label: Year
+    sql: EXTRACT(YEAR FROM oi.created_at)
+    type: int
+  month:
+    label: Month
+    description: Calendar month, formatted YYYY-MM.
+    sql: FORMAT_TIMESTAMP('%Y-%m', oi.created_at)
+  category:
+    label: Category
+    sql: p.category
+  department:
+    label: Department
+    description: Men or Women.
+    sql: p.department
+  brand:
+    label: Brand
+    sql: p.brand
+  country:
+    label: Country
+    description: Customer's country.
+    sql: u.country
+  traffic_source:
+    label: Traffic source
+    description: Where the customer came from (Search, Organic, Facebook, Email, Display).
+    sql: u.traffic_source
+
+metrics:
+  revenue:
+    label: Revenue
+    description: Sale price of items that were not returned, in US dollars.
+    sql: ROUND(SUM(IF(oi.status != 'Returned', oi.sale_price, 0)), 2)
+    format: currency
+  orders:
+    label: Orders
+    description: Distinct orders.
+    sql: COUNT(DISTINCT oi.order_id)
+    format: number
+  items_sold:
+    label: Items sold
+    sql: COUNTIF(oi.status != 'Returned')
+    format: number
+  avg_order_value:
+    label: Average order value
+    description: Revenue divided by orders.
+    sql: ROUND(SAFE_DIVIDE(SUM(IF(oi.status != 'Returned', oi.sale_price, 0)), COUNT(DISTINCT oi.order_id)), 2)
+    format: currency
+  return_rate:
+    label: Return rate
+    description: Share of items that were returned.
+    sql: ROUND(SAFE_DIVIDE(COUNTIF(oi.status = 'Returned'), COUNT(*)), 4)
+    format: percent
+  customers:
+    label: Customers
+    description: Distinct customers who bought something.
+    sql: COUNT(DISTINCT oi.user_id)
+    format: number

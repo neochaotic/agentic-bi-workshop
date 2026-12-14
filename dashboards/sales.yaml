@@ -1,0 +1,45 @@
+# A dashboard is a list of charts. Each chart only names metrics and
+# dimensions from models/sales.yaml: there is no SQL in this file.
+title: Store sales
+question: How are sales going this year?
+model: sales
+
+filters:
+  - dimension: year
+    default: ["2025"]
+  - dimension: country
+
+charts:
+  - id: headline
+    title: Headline numbers
+    type: kpi
+    width: 12
+    metrics: [revenue, orders, avg_order_value, return_rate]
+
+  - id: revenue_by_month
+    title: Revenue by month
+    type: line
+    width: 7
+    metrics: [revenue]
+    dimensions: [month]
+
+  - id: revenue_by_category
+    title: Revenue by category
+    type: bar
+    width: 5
+    metrics: [revenue]
+    dimensions: [category]
+    order_by: -revenue
+    limit: 8
+    ask:
+      - Which category grew the most compared with last year?
+      - What is the return rate of the top category?
+
+  - id: top_countries
+    title: Countries with the most revenue
+    type: table
+    width: 12
+    metrics: [revenue, orders, avg_order_value]
+    dimensions: [country]
+    order_by: -revenue
+    limit: 10

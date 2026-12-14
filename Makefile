@@ -1,0 +1,23 @@
+.PHONY: web sample run dev sql mcp test
+
+web:            ## build the web app into web/dist
+	cd web && npm ci && npm run build
+
+sample: web     ## run with made-up numbers: no cloud account needed
+	MIRANTE_SOURCE=sample uv run mirante
+
+run: web        ## run against BigQuery (needs GOOGLE_CLOUD_PROJECT and gcloud auth)
+	uv run mirante
+
+dev:            ## API on :8080 + Vite on :5173 with hot reload (sample data)
+	MIRANTE_SOURCE=sample uv run mirante --web "" & cd web && npm run dev
+
+sql:            ## print the SQL of every chart without running it
+	uv run mirante sql
+
+mcp:            ## serve the MCP tools over stdio
+	uv run mirante mcp
+
+test:
+	uv run ruff check . && uv run pytest -q
+	cd web && npx tsc --noEmit -p . && npm test

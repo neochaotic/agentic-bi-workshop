@@ -1,0 +1,150 @@
+"""The HTTP side (FastAPI): the JSON API the web app uses, the agent's chat
+endpoint, the MCP endpoint and the built web app."""
+
+from __future__ import annotations
+
+import json
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi import Request as HTTPRequest
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
+
+from .agent import Agent, Answer, Turn
+from .catalog import Catalog, QueryResult
+from .mcp_server import build_mcp
+from .semantic import Request, RequestError
+
+log = logging.getLogger("mirante")
+
+
+class ChartBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # the browser sends filter values, never SQL
+    filters: dict[str, list[str]] = Field(default_factory=dict)
+
+
+class AskBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(max_length=2000)
+    history: list[Turn] = Field(default_factory=list, max_length=20)
+    dashboard: str = ""
+    chart: str | None = None
+    filters: dict[str, list[str]] = Field(default_factory=dict)
+
+
+def create_app(catalog: Catalog, agent: Agent | None = None, web_dir: str | None = "web/dist") -> FastAPI:
+    mcp_app = build_mcp(catalog).streamable_http_app(streamable_http_path="/", stateless_http=True)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        async with mcp_app.router.lifespan_context(mcp_app):
+            yield
+
+    app = FastAPI(title="Mirante BI", lifespan=lifespan)
+
+    @app.exception_handler(RequestError)
+    async def bad_request(_: HTTPRequest, e: RequestError):
+        return JSONResponse({"status": 400, "detail": str(e)}, status_code=400)
+
+    @app.exception_handler(HTTPException)
+    async def http_error(_: HTTPRequest, e: HTTPException):
+        return JSONResponse({"status": e.status_code, "detail": e.detail}, status_code=e.status_code)
+
+    def dashboard(id_: str):
+        d = catalog.dashboards.get(id_)
+        if d is None:
+            raise HTTPException(404, "no such dashboard")
+        return d
+
+    @app.get("/api/info")
+    def info():
+        return {
+            "source": catalog.runner.name,
+            "agent": agent is not None,
+            "agent_model": agent.model if agent else "",
+        }
+
+    @app.get("/api/model")
+    def model():
+        return catalog.model.public()
+
+    @app.get("/api/dashboards")
+    def list_dashboards():
+        return sorted(
+            ({"id": k, "title": d.title} for k, d in catalog.dashboards.items()), key=lambda x: x["title"]
+        )
+
+    @app.get("/api/dashboards/{id_}")
+    def get_dashboard(id_: str):
+        return dashboard(id_)
+
+    @app.post("/api/dashboards/{id_}/charts/{chart_id}")
+    async def query_chart(id_: str, chart_id: str, body: ChartBody) -> QueryResult:
+        c = dashboard(id_).chart(chart_id)
+        if c is None:
+            raise HTTPException(404, "no such chart")
+        try:
+            return await catalog.query(c.request(body.filters))
+        except RequestError:
+            raise
+        except Exception as e:  # noqa: BLE001 - the warehouse failed
+            log.warning("chart query failed: %s/%s: %s", id_, chart_id, e)
+            raise HTTPException(502, f"query failed: {e}") from None
+
+    @app.get("/api/dimensions/{dim}/values")
+    async def dimension_values(dim: str):
+        m = catalog.model
+        if dim not in m.dimensions:
+            raise HTTPException(404, "no such dimension")
+        res = await catalog.query(
+            Request(metrics=[min(m.metrics)], dimensions=[dim], order_by=dim, limit=200)
+        )
+        return [row[0] for row in res.rows]
+
+    @app.post("/api/ask")
+    async def ask(body: AskBody) -> Answer:
+        if agent is None:
+            raise HTTPException(
+                503, "the agent is off: set GEMINI_API_KEY and MIRANTE_AGENT_MODEL, then restart"
+            )
+        try:
+            return await agent.ask(body.question, screen_context(catalog, body), body.history)
+        except Exception as e:  # noqa: BLE001 - report any model failure to the screen
+            log.warning("agent failed: %s", e)
+            raise HTTPException(502, str(e)) from None
+
+    app.mount("/mcp", mcp_app)
+
+    if web_dir and Path(web_dir).is_dir():
+        dist = Path(web_dir)
+        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+
+        @app.get("/{path:path}", include_in_schema=False)
+        def spa(path: str):  # client routes fall back to index.html
+            f = (dist / path).resolve()
+            if path and f.is_file() and f.is_relative_to(dist.resolve()):
+                return FileResponse(f)
+            return FileResponse(dist / "index.html")
+    elif web_dir:
+        log.warning("web app not built in %s; serving the API only (run: make web)", web_dir)
+
+    return app
+
+
+def screen_context(catalog: Catalog, b: AskBody) -> str:
+    """Tells the model what the person is looking at. Written from ids, so the
+    browser cannot slip text into the prompt."""
+    d = catalog.dashboards.get(b.dashboard)
+    if d is None:
+        return ""
+    parts = [f"dashboard {d.title}"]
+    if b.chart and (c := d.chart(b.chart)):
+        parts.append(f"chart {c.title} (metrics {', '.join(c.metrics)}; by {', '.join(c.dimensions)})")
+    for k in sorted(b.filters):
+        if k in catalog.model.dimensions and b.filters[k]:
+            parts.append(f"filter {k} = {json.dumps(b.filters[k])}")
+    return "; ".join(parts)
