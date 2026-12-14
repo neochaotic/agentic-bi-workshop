@@ -17,6 +17,9 @@ with a check, so you can tell it worked before you move on.
 | 5. Agents | the app on real data, with the ADK agents |
 | 6. Clean up | everything deleted |
 
+It takes about **60 minutes** at a relaxed pace. The commands themselves run
+for about 12 minutes; half of that is the agents answering in Task 15.
+
 **What it costs:** about 1 GiB of queries to build the warehouse (about
 US$ 0.01, and the first TiB each month is free), about 2 GiB of storage (about
 US$ 0.04 a month), and a few cents of Gemini calls. Part 6 deletes it all.
@@ -26,6 +29,8 @@ US$ 0.04 a month), and a few cents of Gemini calls. Part 6 deletes it all.
 ## Part 1. Project
 
 ### Task 1. Open Cloud Shell and pick a project
+
+⏱ 3 min
 
 1. Open [console.cloud.google.com](https://console.cloud.google.com) and sign
    in with the account you use for the workshop.
@@ -64,6 +69,8 @@ restarts, so every block below starts with `source ~/mirante.env`.
 
 ### Task 2. Check that billing is on
 
+⏱ 1 min
+
 ```bash
 source ~/mirante.env
 gcloud billing projects describe "$PROJECT_ID" --format='value(billingEnabled)'
@@ -73,6 +80,8 @@ gcloud billing projects describe "$PROJECT_ID" --format='value(billingEnabled)'
 (see the box in Task 1). BigQuery and Gemini do not work without it.
 
 ### Task 3. Turn on the APIs
+
+⏱ 2 min (about 1 min of it enabling the APIs)
 
 ```bash
 source ~/mirante.env
@@ -100,6 +109,8 @@ gcloud services list --enabled --format='value(config.name)' \
 
 ### Task 4. Check your roles
 
+⏱ 1 min
+
 As project Owner you already have every role the lab needs. Check it:
 
 ```bash
@@ -114,6 +125,8 @@ gcloud projects get-iam-policy "$PROJECT_ID" \
 for the roles in [gcp-setup.md](gcp-setup.md#3-roles).
 
 ### Task 5. Sign in for the app
+
+⏱ 2 min
 
 The app and its scripts use Application Default Credentials (ADC). Create them
 with your workshop account:
@@ -140,6 +153,8 @@ gcloud auth application-default print-access-token >/dev/null && echo "ADC ok"
 
 ### Task 6. Get the code and the tools
 
+⏱ 3 min
+
 ```bash
 source ~/mirante.env
 cd ~
@@ -156,6 +171,8 @@ version, run `nvm install 22` and `echo 'nvm use 22 >/dev/null' >> ~/mirante.env
 
 ### Task 7. Install and test
 
+⏱ 3 min (1 to 2 min of downloads on a new Cloud Shell)
+
 ```bash
 source ~/mirante.env
 cd ~/agentic-bi-workshop
@@ -169,6 +186,8 @@ everyone gets the same versions.
 **Check:** the last line says `passed`, with no `failed`.
 
 ### Task 8. First look, on made-up data
+
+⏱ 4 min
 
 ```bash
 source ~/mirante.env
@@ -190,6 +209,8 @@ Press `Ctrl+C` in Cloud Shell to stop the app.
 ## Part 3. Warehouse
 
 ### Task 9. Build the warehouse in BigQuery
+
+⏱ 3 min (the build itself takes about 1:10)
 
 The tables are generated inside BigQuery by the SQL in `warehouse/sql`, the
 same data every time.
@@ -218,6 +239,8 @@ descriptions from `warehouse/schema.yaml`.
 
 ### Task 10. Look at the warehouse
 
+⏱ 3 min
+
 ```bash
 source ~/mirante.env
 bq ls "$PROJECT_ID:$MIRANTE_DATASET"
@@ -242,19 +265,24 @@ the **Schema** tab shows a description for every column.
 
 ### Task 11. Create the business glossary in Knowledge Catalog
 
+⏱ 2 min (the command takes about 0:25)
+
 ```bash
 source ~/mirante.env
 cd ~/agentic-bi-workshop
 uv run mirante dw glossary
 ```
 
-**Check:** it prints `11 terms in 4 categories` and `linked terms to columns`.
+**Check:** it prints `11 terms in 4 categories` and `linked terms to columns`
+(`11 new links` the first time, `0 new links` if you run it again).
 
 In the console, open **Knowledge Catalog** › **Glossaries** › `retail-workshop`:
 each term links to the columns it defines (`fct_sales.net_amount` and others).
 The terms come from `warehouse/glossary.yaml`.
 
 ### Task 12. Create the BigQuery data agent
+
+⏱ 2 min (about 0:20)
 
 ```bash
 source ~/mirante.env
@@ -278,6 +306,8 @@ console, open **BigQuery** › **Agents** to see it and chat with it there.
 
 ### Task 13. Check the cost so far
 
+⏱ 1 min
+
 ```bash
 source ~/mirante.env
 cd ~/agentic-bi-workshop
@@ -291,6 +321,8 @@ uv run mirante dw cost
 ## Part 5. Agents
 
 ### Task 14. Run the app on BigQuery, with the agents
+
+⏱ 3 min
 
 ```bash
 source ~/mirante.env
@@ -312,6 +344,8 @@ Keep the app running for Tasks 15 and 16.
 
 ### Task 15. Ask the agents
 
+⏱ 15 min (each answer takes 20 to 90 s)
+
 In the chat, with **Semantic agent** selected, ask each question and compare
 with the expected answer:
 
@@ -324,11 +358,15 @@ with the expected answer:
 | Why did NPS drop in Q3 2026? | Online orders delivered to the South, about Delivery |
 | At what time of day do people buy in the physical stores? | Mostly in the afternoon, with a peak around 15h to 16h, marked **exploratory**: no metric has the time of sale, so the analyst asked the data agent. This one takes a minute or two. |
 
-Under each answer, **See the SQL** shows exactly what ran. Then switch to
+Each browser tab is one conversation: the agent remembers what you asked
+before. Reload the page to start a fresh one, so an answer is not taken from
+memory. Under each answer, **See the SQL** shows exactly what ran. Then switch to
 **BigQuery data agent** and ask the same questions: it writes its own SQL,
 guided by the glossary and the verified queries.
 
 ### Task 16. Ask the agent for a dashboard
+
+⏱ 6 min (the designer takes 1 to 2 min)
 
 In the chat, with **Semantic agent**, ask:
 
@@ -343,6 +381,8 @@ the dashboard list at the top, and its file is in `dashboards/`.
 Press `Ctrl+C` in Cloud Shell to stop the app.
 
 ### Task 17. Watch the agents think (ADK dev UI)
+
+⏱ 6 min
 
 ```bash
 source ~/mirante.env
@@ -361,6 +401,8 @@ Press `Ctrl+C` to stop it.
 ## Part 6. Clean up
 
 ### Task 18. Delete everything the lab created
+
+⏱ 2 min
 
 ```bash
 source ~/mirante.env

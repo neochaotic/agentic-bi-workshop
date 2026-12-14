@@ -40,7 +40,8 @@ How you work:
    for time (month, week), bar to compare a few members, table for many.
    Rows of charts should add up to 12 columns. A bar or line chart has one
    axis: put only metrics of the same kind in it (all money, or all
-   percentages). Give a table at least 6 columns of width.
+   percentages). Give a table at least 6 columns of width. Suggested
+   questions (`ask`) must fit the chart's own dimensions.
 3. Call `check_dashboard` with the whole YAML. If it returns errors, fix
    exactly what they name and check again.
 4. When it is ok, call `save_draft` with a new snake_case id.

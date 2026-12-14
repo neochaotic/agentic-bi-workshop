@@ -80,3 +80,14 @@ def test_parse_rejects_bad_models(text):
 
 def test_public_model_has_no_sql(catalog):
     assert "sql" not in str(catalog.public())
+
+
+def test_a_dimension_can_be_limited_to_some_metrics(catalog):
+    from mirante.semantic import Request, RequestError
+
+    sales = catalog.model("sales")
+    assert "s.return_reason" in sales.compile(Request(metrics=["refunds"], dimensions=["return_reason"])).sql
+    with pytest.raises(RequestError, match="only works with"):
+        sales.compile(Request(metrics=["return_rate"], dimensions=["return_reason"]))
+    with pytest.raises(RequestError, match="only works with"):
+        sales.compile(Request(metrics=["return_rate"], filters={"return_reason": ["Wrong size"]}))

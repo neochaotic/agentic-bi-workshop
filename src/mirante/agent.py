@@ -21,7 +21,7 @@ from typing import Any, Literal
 from google.adk.agents import LlmAgent
 from google.adk.agents.run_config import RunConfig
 from google.adk.apps import App
-from google.adk.models import BaseLlm
+from google.adk.models import BaseLlm, Gemini
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.adk.tools import AgentTool, BaseTool, FunctionTool, ToolContext
@@ -216,6 +216,9 @@ class Agents:
         explorer_tools: tuple[list, Any, Any] | None = None,
     ):
         self.model_name = model if isinstance(model, str) else model.model
+        if isinstance(model, str):
+            # a class asks many questions at once: retry rate limits and brief network errors
+            model = Gemini(model=model, retry_options=types.HttpRetryOptions(attempts=4, initial_delay=1.0))
         self.catalog = catalog
         tools: list = semantic_tools(catalog)
         self.explorer: LlmAgent | None = None

@@ -17,7 +17,7 @@ dimensions:
   week: {label: Week, sql: "CAST(i.week_start AS STRING)", description: Monday of the week.}
   store: {label: Store, sql: st.store_name, synonyms: [loja]}
   region: {label: Store region, sql: st.region}
-  state: {label: Store state, sql: st.state}
+  state: {label: Store state, sql: "IFNULL(st.state, 'Online')"}
   category: {label: Category, sql: p.category}
   product: {label: Product, sql: p.product_name}
 

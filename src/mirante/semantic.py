@@ -41,6 +41,9 @@ class Dimension:
     type: Literal["string", "int"] = "string"
     description: str = ""
     synonyms: tuple[str, ...] = ()
+    # When set, the dimension only makes sense with these metrics (a return reason
+    # exists only on returned lines, so a return rate by reason is always 100%).
+    only_with: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -124,6 +127,7 @@ class Model:
                 type=d.get("type", "string"),
                 description=d.get("description", ""),
                 synonyms=tuple(d.get("synonyms", ())),
+                only_with=tuple(d.get("only_with", ())),
             )
         mets: dict[str, Metric] = {}
         for id_, m in raw["metrics"].items():
@@ -169,6 +173,14 @@ class Model:
                 raise RequestError(f"unknown metric {id_!r}; valid: {', '.join(sorted(self.metrics))}")
             select.append(f"{m.sql} AS {id_}")
             cols.append(id_)
+
+        for id_ in [*r.dimensions, *(k for k, v in r.filters.items() if v)]:
+            d = self.dimensions.get(id_)
+            if d is not None and d.only_with and (bad := [m for m in r.metrics if m not in d.only_with]):
+                raise RequestError(
+                    f"dimension {id_!r} only works with metrics {', '.join(d.only_with)}; "
+                    f"{', '.join(bad)} would be meaningless by it"
+                )
 
         where = [f"({self.where})"] if self.where else []
         params = []
@@ -225,6 +237,8 @@ class Model:
         for id_ in sorted(self.dimensions):
             d = self.dimensions[id_]
             extra = f" Also called: {', '.join(d.synonyms)}." if d.synonyms else ""
+            if d.only_with:
+                extra += f" Only with metrics: {', '.join(d.only_with)}."
             lines.append(f"- {id_} ({d.label}, {d.type}): {d.description}{extra}")
         if self.questions:
             lines += ["", "Questions it answers, for example:", *[f"- {q}" for q in self.questions]]

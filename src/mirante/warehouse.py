@@ -81,7 +81,7 @@ MEMBERS = {
     "loyalty_tier": ["Basic", "Silver", "Gold", "Platinum"],
     "age_band": ["18-24", "25-34", "35-44", "45-59", "60+"],
     "payment_method": ["Credit card", "Pix", "Debit card", "Gift card"],
-    "return_reason": ["Not returned", "Wrong size", "Changed mind", "Defective"],
+    "return_reason": ["Wrong size", "Changed mind", "Defective"],
     "topic": ["Delivery", "Returns", "Price", "Product availability", "Store service"],
 }
 

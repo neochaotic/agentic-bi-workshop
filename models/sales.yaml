@@ -30,7 +30,7 @@ dimensions:
   channel: {label: Channel, sql: st.channel, description: Store, Website or App., synonyms: [canal]}
   store: {label: Store, sql: st.store_name, synonyms: [loja]}
   region: {label: Store region, sql: st.region, description: Region of the store; Online for the website and app.}
-  state: {label: Store state, sql: st.state}
+  state: {label: Store state, sql: "IFNULL(st.state, 'Online')", description: Brazilian state of the store; Online for the website and app.}
   category: {label: Category, sql: p.category, synonyms: [categoria, departamento]}
   subcategory: {label: Subcategory, sql: p.subcategory}
   brand: {label: Brand, sql: p.brand, synonyms: [marca]}
@@ -40,7 +40,12 @@ dimensions:
   age_band: {label: Age band, sql: "IFNULL(c.age_band, 'Anonymous')"}
   promotion: {label: Promotion, sql: "IFNULL(pr.promotion_name, 'No promotion')", synonyms: [promoção, campanha]}
   payment_method: {label: Payment method, sql: s.payment_method}
-  return_reason: {label: Return reason, sql: "IFNULL(s.return_reason, 'Not returned')", description: "Why a line was returned: Wrong size, Defective or Changed mind. Not returned for lines kept.", synonyms: [motivo da devolução, motivo]}
+  return_reason:
+    label: Return reason
+    sql: s.return_reason
+    description: "Why a line was returned: Wrong size, Defective or Changed mind. Only returned lines have one."
+    synonyms: [motivo da devolução, motivo]
+    only_with: [returned_units, refunds]
 
 metrics:
   net_revenue:
@@ -98,6 +103,11 @@ metrics:
     sql: ROUND(SAFE_DIVIDE(SUM(s.returned_quantity), SUM(s.quantity)), 4)
     format: percent
     synonyms: [devolução, taxa de devolução]
+  returned_units:
+    label: Returned units
+    description: Units that came back.
+    sql: SUM(s.returned_quantity)
+    format: number
   refunds:
     label: Refunds
     sql: ROUND(SUM(s.refund_amount), 2)
