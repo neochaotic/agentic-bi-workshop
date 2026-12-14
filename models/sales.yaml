@@ -22,10 +22,31 @@ questions:
   - Which categories are returned the most online?
   - How much did Black Friday sell compared with last year?
 
+
+# Questions with the request that answers them; the data agent gets them as
+# verified queries, next to the dashboard charts.
+examples:
+  - question: Net revenue growth by channel, January to November 2026 against 2025
+    metrics: [net_revenue]
+    dimensions: [year, channel]
+    filters: {year: ["2025", "2026"], month: ["2025-01", "2025-02", "2025-03", "2025-04", "2025-05", "2025-06", "2025-07", "2025-08", "2025-09", "2025-10", "2025-11", "2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]}
+  - question: Return rate by category and channel in 2026
+    metrics: [return_rate]
+    dimensions: [category, channel]
+    filters: {year: ["2026"]}
+  - question: Returned units by return reason for Fashion in 2026
+    metrics: [returned_units, refunds]
+    dimensions: [return_reason]
+    filters: {category: [Fashion], year: ["2026"]}
+  - question: Net revenue and gross margin of the Home Mega Sale against the same month of 2025
+    metrics: [net_revenue, gross_margin, gross_margin_pct]
+    dimensions: [month]
+    filters: {category: [Home], month: ["2025-08", "2026-08"]}
+
 dimensions:
-  year: {label: Year, sql: d.year, type: int}
+  year: {label: Year, sql: d.year, type: int, prune: {column: s.date_key, by: year}}
   quarter: {label: Quarter, sql: "FORMAT('%d-Q%d', d.year, d.quarter)", description: Year and quarter, e.g. 2026-Q3.}
-  month: {label: Month, sql: d.year_month, description: Calendar month as YYYY-MM.}
+  month: {label: Month, sql: d.year_month, description: Calendar month as YYYY-MM., prune: {column: s.date_key, by: month}}
   season_event: {label: Season event, sql: "IFNULL(d.season_event, 'Regular day')", synonyms: [data comemorativa]}
   channel: {label: Channel, sql: st.channel, description: Store, Website or App., synonyms: [canal]}
   store: {label: Store, sql: st.store_name, synonyms: [loja]}

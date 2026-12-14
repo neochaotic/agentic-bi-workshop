@@ -331,11 +331,14 @@ cd ~/agentic-bi-workshop
 uv run mirante dw glossary
 ```
 
-**Check:** it prints `11 terms in 4 categories` and `linked terms to columns`
-(`11 new links` the first time, `0 new links` if you run it again).
+**Check:** it prints `22 terms in 4 categories`, `linked terms to columns`
+(`23 new links` the first time) and `linked related terms` (`21 new links`
+the first time). If you run it again, both say `0 new links`.
 
 🔹 **Optional:** in the console, open **Knowledge Catalog** › **Glossaries** › `retail-workshop`:
-each term links to the columns it defines (`fct_sales.net_amount` and others).
+each term links to the columns it defines (`fct_sales.net_amount` and others)
+and to its related terms (Net revenue to Gross margin, Store region to
+Customer region...).
 The terms come from `warehouse/glossary.yaml`.
 
 ### Task 12. Create the BigQuery data agent
@@ -351,7 +354,7 @@ tail -1 ~/mirante.env
 ```
 
 **Check:** it prints `created data agent` (or `updated`, if you run it again)
-and `8 verified queries, 11 glossary terms`, and the last line is
+and `17 verified queries, 22 glossary terms`, and the last line is
 `export MIRANTE_DATA_AGENT=projects/.../dataAgents/retail-workshop`.
 
 A deleted data agent keeps its id for 30 days. If you run the lab again after

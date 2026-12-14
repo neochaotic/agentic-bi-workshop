@@ -117,3 +117,17 @@ tables:
       customer_id: Customer who answered.
       score: Answer to "How likely are you to recommend us?", 0 to 10.
       main_topic: Main topic of the comment (Delivery, Returns, Price, Product availability, ...).
+
+# How the tables join. The data agent gets them as its join rules.
+relationships:
+  - {from: fct_sales.date_key, to: dim_date.date_key}
+  - {from: fct_sales.store_id, to: dim_store.store_id}
+  - {from: fct_sales.product_id, to: dim_product.product_id}
+  - {from: fct_sales.customer_id, to: dim_customer.customer_id, join: left, note: null for anonymous store purchases}
+  - {from: fct_sales.promotion_id, to: dim_promotion.promotion_id, join: left, note: null without a promotion}
+  - {from: fct_inventory_weekly.week_start, to: dim_date.date_key}
+  - {from: fct_inventory_weekly.store_id, to: dim_store.store_id}
+  - {from: fct_inventory_weekly.product_id, to: dim_product.product_id}
+  - {from: fct_nps.date_key, to: dim_date.date_key}
+  - {from: fct_nps.store_id, to: dim_store.store_id}
+  - {from: fct_nps.customer_id, to: dim_customer.customer_id}

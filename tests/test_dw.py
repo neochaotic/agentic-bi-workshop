@@ -45,7 +45,8 @@ def test_inline_params_writes_safe_literals():
 
 def test_verified_queries_come_from_the_dashboards(catalog):
     pairs = dw.verified_queries(catalog)
-    assert len(pairs) == sum(len(d.charts) for d in catalog.dashboards.values())
+    examples = sum(len(m.examples) for m in catalog.models.values())
+    assert len(pairs) == sum(len(d.charts) for d in catalog.dashboards.values()) + examples
     question, sql = next(p for p in pairs if p[0].startswith("Gross margin % by category"))
     assert "2026" in question and "@" not in sql and "SUM(s.net_amount - s.cost_amount)" in sql
 
@@ -53,3 +54,51 @@ def test_verified_queries_come_from_the_dashboards(catalog):
 def test_agent_instruction_lists_every_metric(catalog):
     text = dw.agent_instruction(catalog)
     assert all(mid in text for m in catalog.models.values() for mid in m.metrics)
+
+
+def test_relationships_join_described_columns():
+    tables = dw.schema()["tables"]
+    for r in dw.schema()["relationships"]:
+        for side in (r["from"], r["to"]):
+            table, column = side.split(".")
+            assert column in tables[table]["columns"], side
+
+
+def test_agent_instruction_is_yaml_with_joins():
+    from mirante.__main__ import build_catalog
+
+    catalog = build_catalog("models", "dashboards", source="sample")
+    doc = yaml.safe_load(dw.agent_instruction(catalog))
+    assert doc["system_instruction"]
+    joins = [r["relationship"] for r in doc["relationships"]]
+    assert {"left_table": "fct_sales", "right_table": "dim_customer"}.items() <= next(
+        j for j in joins if j["right_table"] == "dim_customer" and j["left_table"] == "fct_sales"
+    ).items()
+    assert any(
+        "store region" in d["text"] or "dim_store.region" in d["text"] for d in doc["additional_descriptions"]
+    )
+
+
+def test_table_context_carries_descriptions_and_synonyms():
+    class S:
+        project, dataset = "p", "d"
+
+    refs = {r.table_id: r for r in dw.table_context(S())}
+    net = next(f for f in refs["fct_sales"].schema.fields if f.name == "net_amount")
+    assert net.description and "faturamento" in net.synonyms
+
+
+def test_related_terms_exist():
+    terms = dw.glossary()["terms"]
+    for tid, t in terms.items():
+        for other in t.get("related", []):
+            assert other in terms and other != tid, f"{tid} -> {other}"
+
+
+def test_at_most_ten_terms_per_table():
+    # a BigQuery data agent imports at most 10 glossary terms per table
+    per_table: dict[str, set] = {}
+    for tid, t in dw.glossary()["terms"].items():
+        for link in t.get("links", []):
+            per_table.setdefault(link.split(".")[0], set()).add(tid)
+    assert all(len(v) <= 10 for v in per_table.values()), per_table

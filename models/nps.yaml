@@ -12,10 +12,27 @@ questions:
   - How is NPS trending by month?
   - Why did NPS drop in the South?
 
+
+# Questions with the request that answers them. The data agent gets them as
+# verified queries (compiled to SQL by the semantic layer).
+examples:
+  - question: NPS by month in 2026
+    metrics: [nps, responses]
+    dimensions: [month]
+    filters: {year: ["2026"]}
+  - question: NPS of online orders by customer region in Q3 2026
+    metrics: [nps, detractor_share]
+    dimensions: [customer_region]
+    filters: {quarter: ["2026-Q3"], channel: [Website, App]}
+  - question: Main topics of detractors' comments in the South in 2026
+    metrics: [responses, detractor_share]
+    dimensions: [topic]
+    filters: {customer_region: [South], year: ["2026"]}
+
 dimensions:
-  year: {label: Year, sql: d.year, type: int}
+  year: {label: Year, sql: d.year, type: int, prune: {column: n.date_key, by: year}}
   quarter: {label: Quarter, sql: "FORMAT('%d-Q%d', d.year, d.quarter)"}
-  month: {label: Month, sql: d.year_month}
+  month: {label: Month, sql: d.year_month, prune: {column: n.date_key, by: month}}
   channel: {label: Channel, sql: st.channel}
   store: {label: Store, sql: st.store_name}
   region:

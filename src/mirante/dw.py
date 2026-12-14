@@ -231,6 +231,29 @@ def _link_terms(s: Settings, number: str, gname: str, terms: dict) -> None:
                 pass
     log(f"  linked terms to columns ({linked} new links)")
 
+    # related terms: shown on each term's page in Knowledge Catalog
+    terms_group = f"projects/{number}/locations/{s.glossary_location}/entryGroups/@dataplex"
+    related = 0
+    for tid, t in terms.items():
+        for other in t.get("related", []):
+            if other < tid and tid in terms[other].get("related", []):
+                continue  # a pair listed on both sides is linked once
+            link = dp.EntryLink(
+                entry_link_type="projects/dataplex-types/locations/global/entryLinkTypes/related",
+                entry_references=[
+                    ref(name=f"{terms_group}/entries/{gname}/terms/{tid}"),
+                    ref(name=f"{terms_group}/entries/{gname}/terms/{other}"),
+                ],
+            )
+            try:
+                catalog.create_entry_link(
+                    parent=terms_group, entry_link_id=_slug(f"rel-{tid}-{other}"), entry_link=link
+                )
+                related += 1
+            except AlreadyExists:
+                pass
+    log(f"  linked related terms ({related} new links)")
+
 
 # --- data agent ---------------------------------------------------------------
 
@@ -261,26 +284,108 @@ def verified_queries(catalog) -> list[tuple[str, str]]:
             q = m.compile(c.request(defaults, m))
             when = " in " + ", ".join(v for vs in defaults.values() for v in vs) if defaults else ""
             out.append((f"{c.title}{when}", inline_params(q.sql, q.params)))
+    for m in catalog.models.values():
+        for question, req in m.examples:
+            q = m.compile(req)
+            out.append((question, inline_params(q.sql, q.params)))
     return out
 
 
 def agent_instruction(catalog) -> str:
+    """The data agent's system instruction, in the YAML layout its documentation
+    recommends: persona, default aggregations, join rules and extra notes."""
     metrics = []
     for m in catalog.models.values():
         for mid, mt in m.metrics.items():
-            metrics.append(f"- {mt.label} ({mid}): {mt.description or ''} {mt.notes}".strip())
-    return (
-        "You answer business questions about Maré, a fictional omnichannel retailer in Brazil "
-        "(48 stores, a website and an app), with data from January 2024 to November 2026. Amounts are in BRL.\n"
-        "Compute metrics exactly as the verified queries do; these are the official definitions:\n"
-        + "\n".join(metrics)
-        + "\nThere are two regions: dim_store.region is where the store is (Online for the website and "
-        "app), dim_customer.region is where the customer lives and online orders are delivered. For "
-        "delivery or online questions, group by the customer's region."
-        + "\nPhysical stores have store_id >= 100. 2026 has data only until November: compare it with "
-        "January to November of 2025. Answer in the language of the question, briefly, and say which "
-        "metrics, period and filters you used."
-    )
+            metrics.append(f"{mt.label} ({mid}): {mt.description or ''} {mt.notes}".strip())
+    relationships = []
+    for r in schema().get("relationships", []):
+        (lt, lc), (rt, rc) = r["from"].split("."), r["to"].split(".")
+        rel = {
+            "name": f"{lt}_{rt}_{lc}",
+            "relationship_type": "many-to-one",
+            "join_type": r.get("join", "inner"),
+            "left_table": lt,
+            "right_table": rt,
+            "relationship_columns": [{"left_column": lc, "right_column": rc}],
+        }
+        if r.get("note"):
+            rel["description"] = r["note"]
+        relationships.append(rel)
+    doc = {
+        "system_instruction": (
+            "You answer business questions about Maré, a fictional omnichannel retailer in Brazil "
+            "(48 stores, a website and an app), with data from January 2024 to November 2026. "
+            "Amounts are in BRL. Answer in the language of the question, briefly, and say which "
+            "metrics, period and filters you used."
+        ),
+        "tables": [
+            {
+                "table": {
+                    "name": "fct_sales",
+                    "fields": [
+                        {"field": {"name": c, "aggregations": "sum"}}
+                        for c in [
+                            "quantity",
+                            "gross_amount",
+                            "discount_amount",
+                            "net_amount",
+                            "cost_amount",
+                            "returned_quantity",
+                            "refund_amount",
+                        ]
+                    ],
+                }
+            }
+        ],
+        "relationships": [{"relationship": r} for r in relationships],
+        "additional_descriptions": [
+            {
+                "text": "Compute metrics exactly as the example queries do. The official definitions: "
+                + " ".join(f"{x}." for x in metrics)
+            },
+            {
+                "text": "There are two regions: dim_store.region is where the store is (Online for the "
+                "website and app); dim_customer.region is where the customer lives and online orders "
+                "are delivered. For delivery or online questions, group by the customer's region."
+            },
+            {
+                "text": "Physical stores have store_id >= 100. 2026 has data only until November: "
+                "compare it with January to November of 2025."
+            },
+            {
+                "text": "Always filter fct_sales and fct_nps on date_key (fct_inventory_weekly on "
+                "week_start) for the period asked: they are partitioned by it, so the query reads less."
+            },
+        ],
+    }
+    return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=100)
+
+
+def table_context(s: Settings):
+    """Each table with its description and every column's description, plus the
+    glossary synonyms of the columns a term links to (structured context)."""
+    from google.cloud import geminidataanalytics_v1 as gda
+
+    synonyms: dict[str, list[str]] = {}
+    for t in glossary()["terms"].values():
+        for link in t.get("links", []):
+            synonyms.setdefault(link, []).extend([t["display_name"], *t.get("synonyms", [])])
+    out = []
+    for name, t in schema()["tables"].items():
+        fields = [
+            gda.Field(name=c, description=str(d), synonyms=synonyms.get(f"{name}.{c}", []))
+            for c, d in t["columns"].items()
+        ]
+        out.append(
+            gda.BigQueryTableReference(
+                project_id=s.project,
+                dataset_id=s.dataset,
+                table_id=name,
+                schema=gda.Schema(description=t["description"].strip(), fields=fields),
+            )
+        )
+    return out
 
 
 def _agent_ids(client, parent: str) -> tuple[list[str], set[str]]:
@@ -317,12 +422,7 @@ def create_agent(s: Settings) -> str:
     context = gda.Context(
         system_instruction=agent_instruction(catalog),
         datasource_references=gda.DatasourceReferences(
-            bq=gda.BigQueryTableReferences(
-                table_references=[
-                    gda.BigQueryTableReference(project_id=s.project, dataset_id=s.dataset, table_id=t)
-                    for t in schema()["tables"]
-                ]
-            )
+            bq=gda.BigQueryTableReferences(table_references=table_context(s))
         ),
         example_queries=[
             gda.ExampleQuery(natural_language_question=q, sql_query=sql)
@@ -397,11 +497,15 @@ def clean(s: Settings) -> None:
     gname = f"projects/{number}/locations/{s.glossary_location}/glossaries/{spec['glossary']['id']}"
     group = f"projects/{number}/locations/{s.catalog_location}/entryGroups/@bigquery"
     catalog, client = dp.CatalogServiceClient(), dp.BusinessGlossaryServiceClient()
+    terms_group = f"projects/{number}/locations/{s.glossary_location}/entryGroups/@dataplex"
     for tid, t in spec["terms"].items():
         for target in t.get("links", []):
             table, column = target.split(".")
             name = f"{group}/entryLinks/{_slug(f'{tid}-{table}-{column}')}"
             gone(f"link {tid} -> {target}", catalog.delete_entry_link, name=name)
+        for other in t.get("related", []):
+            name = f"{terms_group}/entryLinks/{_slug(f'rel-{tid}-{other}')}"
+            gone(f"related {tid} -> {other}", catalog.delete_entry_link, name=name)
         gone(f"term {tid}", client.delete_glossary_term, name=f"{gname}/terms/{tid}")
     for cid in spec["categories"]:
         gone(f"category {cid}", client.delete_glossary_category, name=f"{gname}/categories/{cid}")

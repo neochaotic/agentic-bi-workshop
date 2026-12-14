@@ -15,8 +15,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, Field
@@ -44,6 +45,38 @@ class Dimension:
     # When set, the dimension only makes sense with these metrics (a return reason
     # exists only on returned lines, so a return rate by reason is always 100%).
     only_with: tuple[str, ...] = ()
+    # A DATE partition column that a filter on this dimension also bounds, so
+    # BigQuery reads only those partitions: "year" or "month" (YYYY-MM) values.
+    prune: str = ""
+    prune_by: Literal["", "year", "month"] = ""
+
+
+def prune_range(by: str, values: list) -> tuple[str, str] | None:
+    """First and last day covered by year or YYYY-MM values, or None if a value
+    does not parse (then the query still runs, only without pruning)."""
+    days = []
+    for v in values:
+        m = re.fullmatch(r"(\d{4})(?:-(\d{2}))?", str(v).strip())
+        if not m or (by == "month") != bool(m.group(2)):
+            return None
+        y = int(m.group(1))
+        if by == "year":
+            days += [date(y, 1, 1), date(y, 12, 31)]
+        else:
+            mo = int(m.group(2))
+            if not 1 <= mo <= 12:
+                return None
+            nxt = date(y + mo // 12, mo % 12 + 1, 1)
+            days += [date(y, mo, 1), nxt - timedelta(days=1)]
+    return (min(days).isoformat(), max(days).isoformat()) if days else None
+
+
+def _prune(id_: str, raw: Any) -> dict:
+    if not raw:
+        return {}
+    if not isinstance(raw, dict) or raw.get("by") not in ("year", "month") or not raw.get("column"):
+        raise ModelError(f"model: dimension {id_!r}: prune needs column and by (year or month)")
+    return {"prune": str(raw["column"]), "prune_by": raw["by"]}
 
 
 @dataclass(frozen=True)
@@ -98,6 +131,8 @@ class Model:
     where: str = ""
     # Example business questions this model answers (shown as suggestions, sent to agents).
     questions: list[str] = field(default_factory=list)
+    # (question, request) pairs: verified queries for the data agent.
+    examples: list[tuple[str, Request]] = field(default_factory=list)
 
     @classmethod
     def load(cls, path: str | Path, dataset: str = "workshop_dw") -> Model:
@@ -128,6 +163,7 @@ class Model:
                 description=d.get("description", ""),
                 synonyms=tuple(d.get("synonyms", ())),
                 only_with=tuple(d.get("only_with", ())),
+                **_prune(id_, d.get("prune")),
             )
         mets: dict[str, Metric] = {}
         for id_, m in raw["metrics"].items():
@@ -145,7 +181,7 @@ class Model:
                 synonyms=tuple(m.get("synonyms", ())),
                 notes=m.get("notes", ""),
             )
-        return cls(
+        model = cls(
             name=raw.get("name", "model"),
             source=raw["source"].strip().replace("{dataset}", dataset),
             metrics=mets,
@@ -154,6 +190,14 @@ class Model:
             where=str(raw.get("where") or "").strip(),
             questions=list(raw.get("questions") or []),
         )
+        for i, ex in enumerate(raw.get("examples") or []):
+            try:
+                req = Request(**{k: v for k, v in ex.items() if k != "question"})
+                model.compile(req)  # an example that does not compile is a model error
+            except (TypeError, ValueError, RequestError) as e:
+                raise ModelError(f"model: examples[{i}]: {e}") from None
+            model.examples.append((str(ex.get("question") or ""), req))
+        return model
 
     def compile(self, r: Request) -> Query:
         """Turns a request into SQL. Errors name the valid choices, so an agent can correct itself."""
@@ -203,6 +247,9 @@ class Model:
             else:
                 params.append((name, "STRING", list(values)))
             where.append(f"{d.sql} IN UNNEST(@{name})")
+            if d.prune and (span := prune_range(d.prune_by, params[-1][2])):
+                # literal dates (built from parsed numbers, never from raw text) so BigQuery prunes partitions
+                where.append(f"{d.prune} BETWEEN DATE '{span[0]}' AND DATE '{span[1]}'")
 
         q = Query(sql="", params=params, columns=cols, dimensions=list(r.dimensions))
         sql = "SELECT\n  " + ",\n  ".join(select) + f"\nFROM {self.source}"

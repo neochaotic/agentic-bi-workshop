@@ -91,3 +91,39 @@ def test_a_dimension_can_be_limited_to_some_metrics(catalog):
         sales.compile(Request(metrics=["return_rate"], dimensions=["return_reason"]))
     with pytest.raises(RequestError, match="only works with"):
         sales.compile(Request(metrics=["return_rate"], filters={"return_reason": ["Wrong size"]}))
+
+
+def test_year_and_month_filters_prune_partitions():
+    from mirante.semantic import Model, Request, prune_range
+
+    m = Model.parse(
+        """
+source: t AS s
+dimensions:
+  year: {sql: s.y, type: int, prune: {column: s.date_key, by: year}}
+  month: {sql: s.ym, prune: {column: s.date_key, by: month}}
+metrics:
+  n: {sql: COUNT(*)}
+"""
+    )
+    q = m.compile(Request(metrics=["n"], filters={"year": ["2025", "2026"]}))
+    assert "s.date_key BETWEEN DATE '2025-01-01' AND DATE '2026-12-31'" in q.sql
+    q = m.compile(Request(metrics=["n"], filters={"month": ["2026-02"]}))
+    assert "s.date_key BETWEEN DATE '2026-02-01' AND DATE '2026-02-28'" in q.sql
+    # anything odd only skips the pruning; the IN filter still applies
+    q = m.compile(Request(metrics=["n"], filters={"month": ["2026-02' OR 1=1"]}))
+    assert "BETWEEN" not in q.sql and "IN UNNEST(@f_month)" in q.sql
+    assert prune_range("month", ["2026-12"]) == ("2026-12-01", "2026-12-31")
+    assert prune_range("year", ["20x6"]) is None
+
+
+def test_model_examples_compile_or_fail_loading():
+    import pytest
+
+    from mirante.semantic import Model, ModelError
+
+    base = "source: t AS s\ndimensions:\n  year: {sql: s.y, type: int}\nmetrics:\n  n: {sql: COUNT(*)}\n"
+    m = Model.parse(base + "examples:\n  - {question: Rows by year, metrics: [n], dimensions: [year]}\n")
+    assert m.examples[0][0] == "Rows by year"
+    with pytest.raises(ModelError, match="examples"):
+        Model.parse(base + "examples:\n  - {question: Bad, metrics: [nope]}\n")

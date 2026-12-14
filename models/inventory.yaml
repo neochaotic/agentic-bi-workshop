@@ -11,9 +11,23 @@ questions:
   - Which stores have the most stockouts this year?
   - Did stockouts in Electronics change after June 2026?
 
+
+# Questions with the request that answers them; the data agent gets them as
+# verified queries.
+examples:
+  - question: Stockout rate by store in 2026
+    metrics: [stockout_rate]
+    dimensions: [store]
+    filters: {year: ["2026"]}
+    order_by: -stockout_rate
+  - question: Electronics stockout rate by month in the Recife stores (state PE)
+    metrics: [stockout_rate]
+    dimensions: [month]
+    filters: {category: [Electronics], state: [PE], year: ["2026"]}
+
 dimensions:
-  year: {label: Year, sql: EXTRACT(YEAR FROM i.week_start), type: int}
-  month: {label: Month, sql: "FORMAT_DATE('%Y-%m', i.week_start)", description: Month of the week's Monday.}
+  year: {label: Year, sql: EXTRACT(YEAR FROM i.week_start), type: int, prune: {column: i.week_start, by: year}}
+  month: {label: Month, sql: "FORMAT_DATE('%Y-%m', i.week_start)", description: Month of the week's Monday., prune: {column: i.week_start, by: month}}
   week: {label: Week, sql: "CAST(i.week_start AS STRING)", description: Monday of the week.}
   store: {label: Store, sql: st.store_name, synonyms: [loja]}
   region: {label: Store region, sql: st.region}

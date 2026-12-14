@@ -18,23 +18,28 @@ terms:
     description: Amount charged to customers after discounts and before returns. SUM(fct_sales.net_amount).
     synonyms: [revenue, sales, faturamento, receita]
     links: [fct_sales.net_amount]
+    related: [gross-sales, gross-margin, average-ticket]
   gross-margin:
     display_name: Gross margin
     category: margin
     description: Net revenue minus cost of goods sold. Gross margin % is gross margin divided by net revenue.
     synonyms: [margin, margem, lucro bruto]
-    links: [fct_sales.cost_amount]
+    links: [fct_sales.cost_amount, fct_sales.net_amount]
+    related: [net-revenue, discount-rate]
   discount-rate:
     display_name: Discount rate
     category: margin
     description: Discounts given divided by gross amount (list price times units).
     synonyms: [desconto, markdown]
     links: [fct_sales.discount_amount, dim_promotion.discount_pct]
+    related: [promotion, gross-margin]
   average-ticket:
     display_name: Average ticket
     category: sales
     description: Net revenue divided by the number of distinct orders. Also called average order value.
     synonyms: [ticket médio, AOV, average order value]
+    links: [fct_sales.order_id]
+    related: [net-revenue, units-per-order]
   units-per-order:
     display_name: Units per order
     category: sales
@@ -43,27 +48,31 @@ terms:
   return-rate:
     display_name: Return rate
     category: sales
-    description: Units returned divided by units sold.
+    description: Units returned divided by units sold. Fashion bought online is returned the most.
     synonyms: [devolução, taxa de devolução]
     links: [fct_sales.returned_quantity]
+    related: [refund, return-reason]
   omnichannel:
     display_name: Channel
     category: sales
     description: Where the sale happened. Store is a physical store; Website and App are online.
     synonyms: [canal, online, loja física]
     links: [dim_store.channel]
+    related: [store-region]
   stockout:
     display_name: Stockout
     category: operations
     description: A product out of stock in a store. Stockout rate = stockout days / (7 x product-weeks tracked).
     synonyms: [ruptura, falta de estoque, out of stock]
     links: [fct_inventory_weekly.stockout_days]
+    related: [top-seller]
   nps:
     display_name: Net Promoter Score (NPS)
     category: customer
     description: Percent of promoters (score 9-10) minus percent of detractors (score 0-6), from -100 to 100.
     synonyms: [satisfação, recomendação]
     links: [fct_nps.score]
+    related: [detractor, nps-topic, customer-region]
   loyalty-tier:
     display_name: Loyalty tier
     category: customer
@@ -76,3 +85,80 @@ terms:
     description: Retail calendar events that change demand (Black Friday, Christmas, Mother's Day, Back to School).
     synonyms: [sazonalidade, data comemorativa]
     links: [dim_date.season_event]
+    related: [promotion]
+  gross-sales:
+    display_name: Gross sales
+    category: sales
+    description: Units times list price, before discounts. SUM(fct_sales.gross_amount).
+    synonyms: [venda bruta, gross amount]
+    links: [fct_sales.gross_amount]
+    related: [net-revenue, discount-rate]
+  refund:
+    display_name: Refund
+    category: sales
+    description: Money given back for returned units, recorded on the order line it refers to. SUM(fct_sales.refund_amount).
+    synonyms: [reembolso, estorno]
+    links: [fct_sales.refund_amount]
+    related: [return-rate, return-reason]
+  return-reason:
+    display_name: Return reason
+    category: sales
+    description: Why a line was returned (Wrong size, Defective, Changed mind). Only returned lines have one, so compare reasons by returned units, never by return rate.
+    synonyms: [motivo da devolução]
+    links: [fct_sales.return_reason]
+    related: [return-rate]
+  anonymous-purchase:
+    display_name: Anonymous purchase
+    category: customer
+    description: A store purchase without a loyalty customer (customer_id is null). Online orders always have a customer.
+    synonyms: [compra anônima, sem cadastro]
+    links: [fct_sales.customer_id]
+    related: [loyalty-tier]
+  promotion:
+    display_name: Promotion
+    category: margin
+    description: A campaign with dates, a discount and a target category (null means every category), like the Home Mega Sale of August 2026.
+    synonyms: [promoção, campanha, liquidação]
+    links: [dim_promotion.promotion_name]
+    related: [discount-rate, season-event]
+  store-region:
+    display_name: Store region
+    category: operations
+    description: Region where a physical store is (Online for the website and app). Not where the customer lives; for deliveries use customer region.
+    synonyms: [região da loja]
+    links: [dim_store.region]
+    related: [customer-region, omnichannel]
+  customer-region:
+    display_name: Customer region
+    category: customer
+    description: Region where the customer lives, which is where online orders are delivered. Use it for delivery questions.
+    synonyms: [região do cliente, região de entrega]
+    links: [dim_customer.region]
+    related: [store-region, nps]
+  detractor:
+    display_name: Detractor and promoter
+    category: customer
+    description: In NPS, a detractor answers 0 to 6, a passive 7 or 8, a promoter 9 or 10.
+    synonyms: [detrator, promotor, neutro]
+    related: [nps, nps-topic]
+  nps-topic:
+    display_name: NPS topic
+    category: customer
+    description: Main topic of the survey comment (Delivery, Returns, Price, Product availability and others). Explains why a score is low.
+    synonyms: [motivo, tema do comentário]
+    links: [fct_nps.main_topic]
+    related: [nps, detractor]
+  top-seller:
+    display_name: Top seller
+    category: operations
+    description: One of the 35 best-selling products of each category. Only top sellers are tracked in the weekly inventory.
+    synonyms: [mais vendido, curva A]
+    links: [dim_product.is_top_seller]
+    related: [stockout]
+  physical-store:
+    display_name: Physical store
+    category: operations
+    description: A store on the street or in a mall, store_id 100 or more. The website (1) and the app (2) are online channels.
+    synonyms: [loja física, PDV, ponto de venda]
+    links: [dim_store.store_format]
+    related: [omnichannel, store-region]
