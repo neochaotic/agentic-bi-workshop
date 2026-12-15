@@ -25,18 +25,24 @@ export function App() {
   const [dash, setDash] = useState<Dashboard | null>(null);
   const [list, setList] = useState<DashboardRef[]>([]);
   const [filters, setFilters] = useState<Filters>({});
-  const [askChart, setAskChart] = useState<Chart | null>(null);
+  const [about, setAbout] = useState<{ chart: Chart; member?: string } | null>(null); // what a typed question is about
+  const askChart = about?.chart ?? null;
+  const setAskChart = (chart: Chart | null, member?: string) => setAbout(chart && { chart, member });
   const [page, setPage] = useState("");
   const [drills, setDrills] = useState<Record<string, Step[]>>({}); // how far down each chart is, by chart id
   const [busy, setBusy] = useState(false); // the agent is answering
   const chat = useRef<ChatHandle>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(""); // nothing to show at all: the app cannot start
+  const [notice, setNotice] = useState(""); // something failed, the app goes on
+  const opening = useRef(0);
 
   async function open(id?: string, show: Show = (update) => update()) {
+    const ticket = ++opening.current; // the last click wins, not the last answer
     const all = await api.dashboards();
     if (all.length === 0) throw new Error("No dashboards found in dashboards/");
     const [wanted, wantedPage] = id ? [id, ""] : pageFromHash(location.hash);
     const d = await api.dashboard(all.some((x) => x.id === wanted) ? wanted : all[0].id);
+    if (ticket !== opening.current) return;
     const p = pageOf(d, d.id === wanted ? wantedPage : "");
     history.replaceState(null, "", `#${d.id}${p ? `/${p}` : ""}`); // a link to the page opens this dashboard and tab
     show(() => {
@@ -48,7 +54,8 @@ export function App() {
       setFilters(Object.fromEntries(d.filters.map((f) => [f.dimension, f.default ?? []])));
     }, d.id);
   }
-  const openOrFail = (id?: string, show?: Show) => open(id, show).catch((e: Error) => setError(e.message));
+  const openOrFail = (id?: string, show?: Show) =>
+    open(id, show).catch((e: Error) => (dash ? setNotice(e.message) : setError(e.message)));
 
   // The button in the chat turns into the dashboard's tab, unless the draft is gone and another one opened.
   const openDraft = (id: string, from: HTMLElement) =>
@@ -70,11 +77,16 @@ export function App() {
       await (action === "publish" ? api.publish(dash.id) : api.discard(dash.id));
       await open(action === "publish" ? dash.id : undefined, showTab);
     } catch (e) {
-      setError((e as Error).message);
+      // e.g. someone else already published or discarded it: say so, and show what exists now
+      setNotice((e as Error).message);
+      await open(undefined, showTab).catch(() => {});
     }
   }
 
+  const forgetMember = () => setAbout((a) => a && { chart: a.chart });
+
   function changeFilters(next: Filters) {
+    forgetMember(); // it may not be there any more
     setFilters(next);
     setDrills((ds) => Object.fromEntries((dash?.charts ?? []).map((c) => [c.id, fitDrill(c, ds[c.id] ?? TOP, next)])));
   }
@@ -109,6 +121,12 @@ export function App() {
         <div className="sample-bar" role="note">
           <strong>Made-up numbers.</strong> This run uses the sample source, not BigQuery: every number here is
           invented, so the app works without a cloud account. Do not quote them.
+        </div>
+      )}
+      {notice && (
+        <div className="notice" role="alert">
+          <span>{notice}</span>
+          <button className="link" onClick={() => setNotice("")}>Dismiss</button>
         </div>
       )}
       <div className="layout">
@@ -158,7 +176,7 @@ export function App() {
                 onFilter={(d, member) => changeFilters({ ...filters, [d]: member === null ? [] : [member] })}
                 chat={info.agent ? {
                   busy,
-                  open: (chart) => { setAskChart(chart); chat.current?.focus(); },
+                  open: (chart, member) => { setAskChart(chart, member); chat.current?.focus(); },
                   ask: (chart, question, member) => {
                     setAskChart(chart);
                     chat.current?.ask(question, { chart, drill: drills[chart.id] ?? TOP, member });
@@ -167,7 +185,7 @@ export function App() {
             ))}
           </div>
         </main>
-        <Chat ref={chat} info={info} busy={busy} onBusy={setBusy} questions={model.questions} model={model} dashboard={dash.id} filters={filters} chart={askChart} drill={(askChart && drills[askChart.id]) ?? TOP} onClearChart={() => setAskChart(null)} onOpenDashboard={(id, from) => void openDraft(id, from)} />
+        <Chat ref={chat} info={info} busy={busy} onBusy={setBusy} questions={model.questions} model={model} dashboard={dash.id} filters={filters} chart={askChart} drill={(askChart && drills[askChart.id]) ?? TOP} member={about?.member} onAsked={forgetMember} onClearChart={() => setAskChart(null)} onOpenDashboard={(id, from) => void openDraft(id, from)} />
       </div>
     </>
   );

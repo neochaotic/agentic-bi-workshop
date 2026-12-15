@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type 
 import { api, type Answer, type Chart, type Filters, type Info, type Model, type QueryResult, type AgentStep, type Step } from "./api";
 import { AnswerChart } from "./AnswerChart";
 import { Terms } from "./Terms";
-import { chartQuestions } from "./drill";
+import { chartQuestions, short } from "./drill";
 import { formatValue } from "./format";
 
 interface Message { role: "user" | "model"; text: string; answer?: Answer; error?: boolean; steps?: AgentStep[]; seconds?: number }
@@ -26,12 +26,16 @@ interface Props {
   filters: Filters;
   chart: Chart | null;
   drill: Step[];
+  /** The member picked with "Ask something else about": the next question is about it. */
+  member?: string;
+  /** A question was sent: the next one is about the chart again. */
+  onAsked: () => void;
   onClearChart: () => void;
   onOpenDashboard: (id: string, from: HTMLElement) => void;
 }
 
 /** The agent panel. The server keeps the conversation in an ADK session; the browser only names it. */
-export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, filters, chart, drill, onClearChart, onOpenDashboard }: Props) {
+export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, filters, chart, drill, member, onAsked, onClearChart, onOpenDashboard }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [steps, setSteps] = useState<AgentStep[]>([]);
@@ -45,7 +49,7 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
       void ask(question, about);
       panel.current?.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" }); // on a phone the chat is below
     },
-    focus: () => input.current?.focus(),
+    focus: () => input.current?.focus(), // the browser scrolls to it, also on a phone
   }));
 
   // Show what just arrived: a long answer from its first line, a new draft down to its button.
@@ -56,8 +60,9 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
     box.scrollTop = last.querySelector(".draft-link") ? box.scrollHeight : last.offsetTop - box.offsetTop - 16;
   }, [messages, busy, steps.length]);
 
-  async function ask(question: string, about: Topic = { chart, drill }) {
+  async function ask(question: string, about: Topic = { chart, drill, member }) {
     if (!question.trim() || busy) return;
+    onAsked();
     setMessages((ms) => [...ms, { role: "user", text: question }]);
     setText("");
     onBusy(true);
@@ -98,7 +103,7 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
       </header>
       {chart && (
         <p className="context">
-          About: <strong>{[chart.title, ...drill.map((s) => s.member)].join(" › ")}</strong>{" "}
+          About: <strong>{[chart.title, ...drill.map((s) => s.member), ...(member ? [member] : [])].join(" › ")}</strong>{" "}
           <button className="link" onClick={onClearChart}>clear</button>
         </p>
       )}
@@ -145,12 +150,12 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
       </div>
       <div className="suggestions">
         {suggestions.map((s) => (
-          <button key={s} className="chip" onClick={() => void ask(s)} disabled={busy || !info.agent}>{s}</button>
+          <button key={s} className="chip" onClick={() => void ask(s, { chart, drill })} disabled={busy || !info.agent}>{s}</button>
         ))}
       </div>
       <form className="ask" onSubmit={submit}>
         <label htmlFor="question" className="sr-only">Your question</label>
-        <input ref={input} id="question" value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask about the business…" disabled={!info.agent} maxLength={2000} />
+        <input ref={input} id="question" value={text} onChange={(e) => setText(e.target.value)} placeholder={member ? `Ask about ${short(member)}…` : "Ask about the business…"} disabled={!info.agent} maxLength={2000} />
         <button className="accent" disabled={busy || !info.agent}>Send</button>
       </form>
     </aside>

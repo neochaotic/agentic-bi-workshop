@@ -90,7 +90,7 @@ export const api = {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.detail ?? `The app did not answer (HTTP ${res.status}). Wait a few seconds and ask again.`);
     }
-    if (!res.body) return api.ask(body);
+    if (!res.body) throw new Error("the browser cannot read the answer as it arrives: reload and ask again");
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
     for (;;) {

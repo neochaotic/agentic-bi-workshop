@@ -153,12 +153,12 @@ def _metric(m: str, orders: float, key: str) -> Any:
         )
     if m in ("orders", "responses", "customers"):
         return int(orders * (0.05 if m == "responses" else 1))
+    if m == "units_per_order":  # before the units totals below
+        return round(1.8 + 0.6 * n, 2)
     if m.startswith("units") or m.endswith("_days"):
         return int(orders * 2.1 * (0.8 + 0.4 * n))
     if m == "average_ticket":
         return round(ticket, 2)
-    if m == "units_per_order":
-        return round(1.8 + 0.6 * n, 2)
     if m == "on_hand_units":
         return round(10 + 20 * n, 1)
     # money: revenue, margin, discounts, refunds...

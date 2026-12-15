@@ -15,7 +15,7 @@ interface Props {
   onDrill: (drill: Step[]) => void;
   onFilter: (dimension: string, member: string | null) => void;
   /** What the card can do with the chat; undefined when the agent is off. */
-  chat?: { busy: boolean; open: (chart: Chart) => void; ask: (chart: Chart, question: string, member?: string) => void };
+  chat?: { busy: boolean; open: (chart: Chart, member?: string) => void; ask: (chart: Chart, question: string, member?: string) => void };
 }
 
 type Pick = { member: string; value: unknown; anchor: DOMRect; from: HTMLElement };
@@ -113,7 +113,7 @@ export function ChartCard({ dashboard, chart, model, filters, drill, onDrill, on
       {res && view !== "sql" && type !== "kpi" && res.rows.length === 0 && <p className="muted">No data here with these filters.</p>}
       {res && view !== "sql" && (type === "table" || view === "table") && res.rows.length > 0 && <Table res={res} model={model} onPick={onPick} picked={pick?.member} />}
       {res && view === "chart" && option && res.rows.length > 0 && (
-        <EChart option={option} onPick={onPick}
+        <EChart option={option} onPick={onPick} height={type === "bar" ? Math.max(260, 40 + 26 * res.rows.length) : undefined}
           label={`${[chart.title, ...path].join(", ")}, as a ${type} chart.${dimension ? " To explore it with the keyboard, use Show table." : ""}`} />
       )}
       {res?.cut && view !== "sql" && <p className="muted small">Showing the first {res.rows.length} only.</p>}
@@ -135,6 +135,7 @@ export function ChartCard({ dashboard, chart, model, filters, drill, onDrill, on
             onFilter(dimension!, filters[dimension!]?.includes(pick.member) ? null : pick.member);
           }}
           onAsk={(q) => { close(true); chat!.ask(chart, q, pick.member); }}
+          onAskOther={chat ? () => { close(false); chat.open(chart, pick.member); } : undefined}
           onClose={close} />
       )}
     </section>
