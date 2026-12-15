@@ -438,7 +438,7 @@ def table_overview(name: str, sch: dict, spec: dict, models: dict) -> str:
 
 
 def _set_aspects(
-    catalog, entry: str, aspects: dict[str, dict], wait: float = 300, glossary: bool = True
+    catalog, entry: str, aspects: dict[str, dict], wait: float = 120, glossary: bool = True
 ) -> None:
     """Writes aspects on a catalog entry. A glossary, category or term that was just created
     takes a minute or two to show up as an entry, and until then the catalog answers 403 or 404."""
@@ -466,7 +466,7 @@ def _set_aspects(
 def write_overviews(s: Settings, number: str, gname: str, spec: dict) -> None:
     """Overviews on the glossary, its categories, its terms and the warehouse tables,
     the owner of each term and the calculation rule of the metrics."""
-    from google.api_core.exceptions import AlreadyExists, NotFound
+    from google.api_core.exceptions import AlreadyExists, NotFound, PermissionDenied
     from google.cloud import dataplex_v1 as dp
 
     catalog = dp.CatalogServiceClient()
@@ -497,10 +497,15 @@ def write_overviews(s: Settings, number: str, gname: str, spec: dict) -> None:
             ruled += 1
         jobs.append((f"{terms_group}/{gname}/terms/{tid}", aspects))
     log("  writing overviews (a new glossary takes a minute or two to reach the catalog)")
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        list(pool.map(lambda j: _set_aspects(catalog, *j), jobs))
-    log(f"  overviews on the glossary, {len(spec['categories'])} categories and {len(spec['terms'])} terms")
-    log(f"  calculation rules on {ruled} terms, an owner on every term")
+    try:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(lambda j: _set_aspects(catalog, *j), jobs))
+        log(f"  overviews on the glossary, {len(spec['categories'])} categories and {len(spec['terms'])} terms")
+        log(f"  calculation rules on {ruled} terms, an owner on every term")
+    except (NotFound, PermissionDenied):
+        # the terms and links are in place, which is what the agents read; only the overviews wait
+        log("  overviews: the catalog does not show the new glossary yet. Go on with the lab;")
+        log("  in a few minutes run `uv run mirante dw glossary` again to add them")
 
     sch = schema()
     group = f"projects/{number}/locations/{s.catalog_location}/entryGroups/@bigquery/entries"
