@@ -943,7 +943,7 @@ app's.
 
 ### Task 18. Ask the agent for a dashboard
 
-⏱ Task: 8 min · ⚙️ Commands: the designer takes 1 to 2 min
+⏱ Task: 8 min · ⚙️ Commands: the designer takes 1:30 to 2:30
 
 Reload the page. The empty chat offers four dashboards to build. Click
 **Returns**, which sends this request:
