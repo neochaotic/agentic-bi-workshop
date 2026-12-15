@@ -5,6 +5,7 @@ its model) and keeps it as a draft until a person publishes it."""
 from __future__ import annotations
 
 import logging
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +74,9 @@ class Drafts:
     def __init__(self, catalog: Catalog, published: str | Path, drafts: str | Path):
         self.catalog = catalog
         self.published, self.folder = Path(published), Path(drafts)
+        # the designer saves (a tool thread) while a person publishes or discards (a
+        # request thread): one at a time, so a draft and its published file never cross
+        self._lock = threading.Lock()
 
     def load(self) -> None:
         for f in sorted(self.folder.glob("*.yaml")):
@@ -86,6 +90,10 @@ class Drafts:
             self.catalog.dashboards[d.id] = d
 
     def save(self, id_: str, text: str) -> tuple[Dashboard | None, list[str]]:
+        with self._lock:
+            return self._save(id_, text)
+
+    def _save(self, id_: str, text: str) -> tuple[Dashboard | None, list[str]]:
         if not ID.match(id_):
             return None, ["dashboard_id must be snake_case, like returns_overview"]
         current = self.catalog.dashboards.get(id_)
@@ -101,6 +109,13 @@ class Drafts:
         return d, []
 
     def publish(self, id_: str) -> Dashboard:
+        with self._lock:
+            try:
+                return self._publish(id_)
+            except OSError as e:
+                raise DraftError(f"could not publish {id_!r}: {e.strerror or e}") from None
+
+    def _publish(self, id_: str) -> Dashboard:
         d = self.catalog.dashboards.get(id_)
         if d is None or not d.draft:
             raise DraftError(f"no draft named {id_!r}")
@@ -112,6 +127,10 @@ class Drafts:
         return d
 
     def discard(self, id_: str) -> None:
+        with self._lock:
+            self._discard(id_)
+
+    def _discard(self, id_: str) -> None:
         d = self.catalog.dashboards.get(id_)
         if d is None or not d.draft:
             raise DraftError(f"no draft named {id_!r}")

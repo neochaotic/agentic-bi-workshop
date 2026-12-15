@@ -26,4 +26,15 @@ describe("buildOption", () => {
     expect(o.xAxis).toMatchObject({ type: "category", data: ["2025-01", "2025-02"] });
     expect(o.series[0]).toMatchObject({ type: "line", data: [1, 2] });
   });
+
+  it("adds a legend only when there are two metrics, and names empty categories", () => {
+    const two: Model = { ...model, metrics: { ...model.metrics, gross_margin: { label: "Margin", format: "currency" } } };
+    const chart: Chart = { id: "c", title: "", type: "bar", width: 6, metrics: ["net_revenue", "gross_margin"], dimensions: ["category"] };
+    const res = { model: "sales", columns: ["category", "net_revenue", "gross_margin"], rows: [[null, 3, 1], ["A", 2, 1]], sql: "", source: "sample", bytes_processed: 0 };
+    const o = buildOption(chart, two, res, colors);
+    expect(o.legend).toBeTruthy();
+    expect(o.yAxis).toMatchObject({ data: ["A", "(none)"] });
+    const one = buildOption({ ...chart, metrics: ["net_revenue"] }, model, { ...res, columns: ["category", "net_revenue"], rows: [["A", 1]] }, colors);
+    expect(one.legend).toBeUndefined();
+  });
 });

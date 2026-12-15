@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, type Chart, type Dashboard, type DashboardRef, type Filters, type Info, type Model } from "./api";
 import { PageTabs, pageFromHash, pageOf } from "./PageTabs";
@@ -24,13 +24,17 @@ export function App() {
   const [filters, setFilters] = useState<Filters>({});
   const [askChart, setAskChart] = useState<Chart | null>(null);
   const [page, setPage] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(""); // nothing to show at all: the app cannot start
+  const [notice, setNotice] = useState(""); // something failed, the app goes on
+  const opening = useRef(0);
 
   async function open(id?: string, show: Show = (update) => update()) {
+    const ticket = ++opening.current; // the last click wins, not the last answer
     const all = await api.dashboards();
     if (all.length === 0) throw new Error("No dashboards found in dashboards/");
     const [wanted, wantedPage] = id ? [id, ""] : pageFromHash(location.hash);
     const d = await api.dashboard(all.some((x) => x.id === wanted) ? wanted : all[0].id);
+    if (ticket !== opening.current) return;
     const p = pageOf(d, d.id === wanted ? wantedPage : "");
     history.replaceState(null, "", `#${d.id}${p ? `/${p}` : ""}`); // a link to the page opens this dashboard and tab
     show(() => {
@@ -41,7 +45,8 @@ export function App() {
       setFilters(Object.fromEntries(d.filters.map((f) => [f.dimension, f.default ?? []])));
     }, d.id);
   }
-  const openOrFail = (id?: string, show?: Show) => open(id, show).catch((e: Error) => setError(e.message));
+  const openOrFail = (id?: string, show?: Show) =>
+    open(id, show).catch((e: Error) => (dash ? setNotice(e.message) : setError(e.message)));
 
   // The button in the chat turns into the dashboard's tab, unless the draft is gone and another one opened.
   const openDraft = (id: string, from: HTMLElement) =>
@@ -63,7 +68,9 @@ export function App() {
       await (action === "publish" ? api.publish(dash.id) : api.discard(dash.id));
       await open(action === "publish" ? dash.id : undefined, showTab);
     } catch (e) {
-      setError((e as Error).message);
+      // e.g. someone else already published or discarded it: say so, and show what exists now
+      setNotice((e as Error).message);
+      await open(undefined, showTab).catch(() => {});
     }
   }
 
@@ -95,6 +102,12 @@ export function App() {
         <div className="sample-bar" role="note">
           <strong>Made-up numbers.</strong> This run uses the sample source, not BigQuery: every number here is
           invented, so the app works without a cloud account. Do not quote them.
+        </div>
+      )}
+      {notice && (
+        <div className="notice" role="alert">
+          <span>{notice}</span>
+          <button className="link" onClick={() => setNotice("")}>Dismiss</button>
         </div>
       )}
       <div className="layout">
@@ -136,7 +149,7 @@ function FilterBar({ dash, model, filters, onChange }: { dash: Dashboard; model:
   return (
     <div className="filters">
       {dash.filters.map((f) => (
-        <FilterSelect key={f.dimension} id={f.dimension} label={f.label || model.dimensions[f.dimension]?.label}
+        <FilterSelect key={f.dimension} id={f.dimension} dashboard={dash.id} label={f.label || model.dimensions[f.dimension]?.label}
           value={filters[f.dimension]?.[0] ?? ""}
           onChange={(v) => onChange({ ...filters, [f.dimension]: v ? [v] : [] })} />
       ))}
@@ -144,11 +157,11 @@ function FilterBar({ dash, model, filters, onChange }: { dash: Dashboard; model:
   );
 }
 
-function FilterSelect({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
+function FilterSelect({ id, dashboard, label, value, onChange }: { id: string; dashboard: string; label: string; value: string; onChange: (v: string) => void }) {
   const [values, setValues] = useState<string[]>([]);
   useEffect(() => {
-    api.values(id).then((vs) => setValues(vs.map(String)), () => setValues([]));
-  }, [id]);
+    api.values(id, dashboard).then((vs) => setValues(vs.map(String)), () => setValues([]));
+  }, [id, dashboard]);
   const options = useMemo(() => (value && !values.includes(value) ? [value, ...values] : values), [value, values]);
   return (
     <label className="filter">

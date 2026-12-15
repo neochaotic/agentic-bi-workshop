@@ -28,7 +28,7 @@ export interface Dashboard {
 }
 export interface Page { id: string; title: string; charts: Chart[] }
 export interface DashboardRef { id: string; title: string; draft: boolean }
-export interface QueryResult { model: string; columns: string[]; rows: unknown[][]; sql: string; source: string; bytes_processed: number; verified_query?: string }
+export interface QueryResult { model: string; columns: string[]; rows: unknown[][]; sql: string; source: string; bytes_processed: number; verified_query?: string; ignored_filters?: string[] }
 export interface Info { source: string; agent: boolean; agent_model: string; data_agent: boolean }
 export interface Answer { text: string; model: string; queries: QueryResult[]; delegated?: boolean; drafts?: string[] }
 /** One thing the agents did while answering, in business words. */
@@ -61,7 +61,8 @@ export const api = {
     call<QueryResult>(`/api/dashboards/${encodeURIComponent(dash)}/charts/${encodeURIComponent(chart)}`, post({ filters })),
   publish: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}/publish`, { method: "POST", headers: SAME_APP }),
   discard: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}`, { method: "DELETE", headers: SAME_APP }),
-  values: (dimension: string) => call<unknown[]>(`/api/dimensions/${encodeURIComponent(dimension)}/values`),
+  values: (dimension: string, dashboard: string) =>
+    call<unknown[]>(`/api/dimensions/${encodeURIComponent(dimension)}/values?dashboard=${encodeURIComponent(dashboard)}`),
   ask: (body: AskBody) => call<Answer>("/api/ask", post(body)),
   /** The same answer, with a step for each tool call while the agents work. */
   askStream: async (body: AskBody, onStep: (s: Step) => void): Promise<Answer> => {
@@ -70,7 +71,7 @@ export const api = {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.detail ?? `HTTP ${res.status}`);
     }
-    if (!res.body) return api.ask(body);
+    if (!res.body) throw new Error("the browser cannot read the answer as it arrives: reload and ask again");
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
     for (;;) {

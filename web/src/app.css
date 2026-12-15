@@ -142,3 +142,7 @@ details summary { color: var(--brand); font-weight: 600; cursor: pointer; }
 .steps-done { margin-top: 6px; font-size: 12px; }
 .steps-done summary { cursor: pointer; color: var(--text-muted); }
 .steps-done .steps { margin-top: 6px; }
+
+/* a failure the app survives */
+.notice { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 12px 28px 0; padding: 10px 14px; border-radius: 10px; border: 1px solid #e0b4a8; background: #fdf1ed; color: #7a2e1c; font-size: 14px; }
+.not-filtered { margin: 0 0 6px; }

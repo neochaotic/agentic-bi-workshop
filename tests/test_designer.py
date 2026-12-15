@@ -142,3 +142,22 @@ pages:
     )
     assert errors == [] and [p.id for p in d.pages] == ["overview", "which_categories"]
     assert len(d.charts) == 3
+
+
+def test_publish_and_discard_at_once_never_fail_with_a_500(catalog, drafts):
+    from concurrent.futures import ThreadPoolExecutor
+
+    for round_ in range(20):
+        id_ = f"race_{round_}"
+        drafts.save(id_, GOOD)
+
+        def act(action, id_=id_):
+            try:
+                getattr(drafts, action)(id_)
+                return action
+            except DraftError:
+                return "refused"
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(act, ["publish", "discard", "publish", "discard"]))
+        assert results.count("refused") == 3  # exactly one action wins, the others get a clear 409

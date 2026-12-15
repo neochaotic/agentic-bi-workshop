@@ -195,3 +195,29 @@ def test_banner_says_which_run_this_is(monkeypatch, env, expected, absent):
     text = console.banner("127.0.0.1", 8080, "sample", "gemini-x", False)
     assert text.startswith("✅ Mirante BI is running")
     assert all(e in text for e in expected) and not any(a in text for a in absent)
+
+
+def test_filter_values_come_from_the_dashboards_own_model(catalog, monkeypatch):
+    asked = []
+    query = catalog.query
+
+    async def spy(r):
+        asked.append((r.model, r.dimensions[0]))
+        return await query(r)
+
+    monkeypatch.setattr(catalog, "query", spy)
+    with TestClient(
+        create_app(catalog, None, web_dir=None), base_url="http://localhost:8080", headers={"X-Mirante": "1"}
+    ) as c:
+        for dim in ("year", "region", "store", "channel"):
+            assert c.get(f"/api/dimensions/{dim}/values?dashboard=sales").status_code == 200
+        c.get("/api/dimensions/region/values?dashboard=sales")  # cached
+        assert c.get("/api/dimensions/topic/values?dashboard=sales").status_code == 200
+    # inventory holds only the physical stores: the sales dashboard must not take its regions from there
+    assert asked == [
+        ("sales", "year"),
+        ("sales", "region"),
+        ("sales", "store"),
+        ("sales", "channel"),
+        ("nps", "topic"),
+    ]

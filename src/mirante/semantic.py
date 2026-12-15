@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 ID = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 DEFAULT_LIMIT = 100
@@ -60,6 +60,8 @@ def prune_range(by: str, values: list) -> tuple[str, str] | None:
         if not m or (by == "month") != bool(m.group(2)):
             return None
         y = int(m.group(1))
+        if not 1 <= y <= 9998:  # date() would fail; the query still runs, without pruning
+            return None
         if by == "year":
             days += [date(y, 1, 1), date(y, 12, 31)]
         else:
@@ -105,6 +107,14 @@ class Request(BaseModel):
         default="", description="a requested metric or dimension id; prefix - for descending"
     )
     limit: int = Field(default=0, description="max rows, default 100, at most 1000")
+
+    @field_validator("filters", mode="before")
+    @classmethod
+    def _values_as_text(cls, v: Any) -> Any:
+        """A model often writes {"year": [2026]} or {"year": 2026}: read both as text."""
+        if not isinstance(v, dict):
+            return v
+        return {k: [str(x) for x in (vals if isinstance(vals, list) else [vals])] for k, vals in v.items()}
 
 
 @dataclass

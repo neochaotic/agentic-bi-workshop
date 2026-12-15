@@ -25,6 +25,8 @@ class QueryResult(BaseModel):
     source: str
     bytes_processed: int = 0
     verified_query: str = ""  # the data agent reused this verified query (fast path)
+    # dashboard filters this chart's model has no dimension for, so they did not apply
+    ignored_filters: list[str] = []
 
 
 def load_models(folder: str | Path, dataset: str) -> dict[str, Model]:

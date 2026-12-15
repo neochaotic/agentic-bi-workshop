@@ -27,7 +27,8 @@ export function ChartCard({ dashboard, chart, model, filters, onAsk }: Props) {
         if (live) { setRes(r); setLoading(false); }
       },
       (e: Error) => {
-        if (live) { setError(e.message); setLoading(false); }
+        // never leave the numbers of the previous filters on screen under an error
+        if (live) { setRes(null); setError(e.message); setLoading(false); }
       },
     );
     return () => {
@@ -61,10 +62,19 @@ export function ChartCard({ dashboard, chart, model, filters, onAsk }: Props) {
       )}
       {error && <p className="error">{error}</p>}
       {!res && !error && <p className="muted">Loading…</p>}
+      {res && res.ignored_filters && res.ignored_filters.length > 0 && (
+        <p className="muted small not-filtered">
+          Not filtered by {res.ignored_filters.map((d) => model.dimensions[d]?.label ?? d).join(", ")}: this data has no such field.
+        </p>
+      )}
+      {res && res.rows.length === 0 && <p className="muted">No data for these filters.</p>}
       {res && view === "sql" && <pre className="sql">{res.sql}</pre>}
       {res && view !== "sql" && chart.type === "kpi" && <Kpis res={res} model={model} />}
       {res && view !== "sql" && (chart.type === "table" || view === "table") && <Table res={res} model={model} />}
-      {res && view === "chart" && option && <EChart option={option} label={`${chart.title}, as a ${chart.type} chart`} />}
+      {res && res.rows.length > 0 && view === "chart" && option && (
+        <EChart option={option} label={`${chart.title}, as a ${chart.type} chart`}
+          height={chart.type === "bar" ? Math.max(260, 40 + 26 * res.rows.length) : undefined} />
+      )}
     </section>
   );
 }
@@ -96,7 +106,7 @@ export function Table({ res, model }: { res: QueryResult; model: Model }) {
             <tr key={i}>
               {r.map((v, j) => {
                 const m = model.metrics[res.columns[j]];
-                return <td key={j} className={m ? "num" : ""}>{m ? formatValue(v, m.format) : String(v)}</td>;
+                return <td key={j} className={m ? "num" : ""}>{m ? formatValue(v, m.format) : (v ?? "(none)").toString()}</td>;
               })}
             </tr>
           ))}

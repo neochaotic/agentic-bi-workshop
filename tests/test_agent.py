@@ -320,5 +320,9 @@ async def test_each_tool_call_is_reported_while_the_agent_works(catalog):
     answer = await Agents(llm, catalog).ask("Which channel?", on_step=seen.append)
     assert answer.text == "App leads."
     assert seen == [
-        {"agent": "analyst", "tool": "query_metrics", "text": "Querying Net revenue by Channel (official metrics)"}
+        {
+            "agent": "analyst",
+            "tool": "query_metrics",
+            "text": "Querying Net revenue by Channel (official metrics)",
+        }
     ]
