@@ -1,4 +1,4 @@
--- One row per order line, about 17.5 million rows. Returns are kept on the line
+-- One row per order line, about 18 million rows. Returns are kept on the line
 -- (returned_quantity, refund_amount) so return rates need no second fact.
 --
 -- Stories planted in the data, for the agent to find:
