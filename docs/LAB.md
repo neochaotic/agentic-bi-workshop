@@ -67,35 +67,46 @@ you know it has not hung.
    in with the account you use for the workshop.
 2. Click **Activate Cloud Shell** (the `>_` icon, top right) and wait for the
    prompt. If it asks you to authorize, click **Authorize**.
-3. 🔹 **Optional, only if you do not have a project yet:** create one and link it to your billing
-   account. List the billing accounts you can use with
-   `gcloud billing accounts list`, then (replace both values):
+3. 🔹 **Optional, only if you do not have a project yet:** this block creates
+   one with a new id and links it to the first billing account you can use.
+   ⏱ commands: about 30 s
 
    ```bash
-   gcloud projects create your-project-id
-   gcloud billing projects link your-project-id --billing-account=your-billing-account-id
+   gcloud billing accounts list --filter=open=true --format='table(name,displayName)'
+   BILLING=$(gcloud billing accounts list --filter=open=true --format='value(name)' --limit=1)
+   NEW_ID=bi-lab-$(date +%m%d)-$(openssl rand -hex 2)
+   gcloud projects create "$NEW_ID" --name="Agentic BI lab" \
+     && gcloud billing projects link "$NEW_ID" --billing-account="$BILLING" \
+     && gcloud config set project "$NEW_ID"
    ```
 
-4. Save your settings. In the first line, replace `your-project-id` with
-   your project id (letters, digits and hyphens, like `bi-lab-ana-123`), then
-   run the block:
+   If you have more than one billing account, the first one listed is used;
+   to pick another, run the link line again with its id from the table.
+
+4. Pick your project in the project picker at the top of the console (the
+   Cloud Shell prompt then shows it in parentheses, like
+   `(bi-lab-ana-123)`). Save your settings: the block reads the project
+   Cloud Shell is using, so you paste it as it is.
 
 ```bash
-PROJECT_ID=your-project-id
+PROJECT_ID=$(gcloud config get-value project 2>/dev/null)
+if gcloud projects describe "$PROJECT_ID" --format='value(projectId,lifecycleState)' 2>/dev/null; then
 cat > ~/mirante.env <<EOF
 export PROJECT_ID=$PROJECT_ID
 export GOOGLE_CLOUD_PROJECT=$PROJECT_ID
 export MIRANTE_DATASET=workshop_dw
 EOF
 source ~/mirante.env
-gcloud config set project "$PROJECT_ID"
-gcloud projects describe "$PROJECT_ID" --format='value(projectId,lifecycleState)'
+echo "settings saved"
+else
+echo "NO PROJECT: cannot open '$PROJECT_ID'. Pick your project at the top of the console, reopen Cloud Shell and run this block again."
+fi
 ```
 
-**Check:** the last line prints your project id and `ACTIVE`. If it says
-`your-project-id` was not found, you did not change the first line. If it says the
-project does not exist or you lack permission, the id is wrong or belongs to
-another account: run the block again with the right id.
+**Check:** it prints your project id, `ACTIVE` and `settings saved`. If it
+says `NO PROJECT`, nothing was saved: pick the project at the top of the
+console (or run `gcloud config set project` with its id) and run the block
+again.
 
 `~/mirante.env` keeps your settings. Cloud Shell disconnects after about an
 hour without use and forgets variables when it restarts; your home folder
@@ -208,16 +219,18 @@ else git clone https://github.com/neochaotic/agentic-bi-workshop.git; fi
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 grep -q 'local/bin' ~/mirante.env || echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/mirante.env
 source ~/mirante.env
+NODE_MAJOR=$(node -v 2>/dev/null | sed 's/^v//; s/\..*//')
+if [ "${NODE_MAJOR:-0}" -lt 22 ]; then
+  source ~/.nvm/nvm.sh && nvm install 22 >/dev/null && \
+  echo 'source ~/.nvm/nvm.sh && nvm use 22 >/dev/null' >> ~/mirante.env
+fi
+source ~/mirante.env
 uv --version
 node --version
 ```
 
 **Check:** `uv --version` prints a version, and `node --version` prints `v22`
-or newer. Only if node is older, run `nvm install 22` and
-`echo 'nvm use 22 >/dev/null' >> ~/mirante.env`.
-
-If `git clone` asks for a user name and password, the repository is not
-public yet: ask your instructor.
+or newer (the block installs Node 22 when Cloud Shell has an older one).
 
 ### Task 7. Install and test
 
@@ -424,7 +437,7 @@ cd ~/agentic-bi-workshop
 make run
 ```
 
-It builds the web app again, then starts. **Check:** the line that starts
+It starts in seconds: the web app built in Task 8 is reused. **Check:** the line that starts
 with `Mirante BI on` ends with
 `source=bigquery  agent=gemini-4-hydrogen  data_agent=on`.
 Open **Web Preview** › **Preview on port 8080** again: the numbers are now the
@@ -665,7 +678,9 @@ source ~/mirante.env
 gcloud run services proxy mirante --region "$REGION" --port 8080
 ```
 
-If it asks to install a component, answer `Y`. When it prints
+If it asks to install a component, answer `Y`. If it says instead that the
+component manager is disabled, run the `sudo apt-get install` command it
+prints, then the proxy line again. When it prints
 `Proxying to Cloud Run service [mirante]`, open **Web Preview** › **Preview on
 port 8080**.
 

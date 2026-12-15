@@ -1,6 +1,11 @@
 .PHONY: web sample run dev sql mcp adk-web adk-eval test
 
-web:            ## build the web app into web/dist
+# the web app is rebuilt only when its sources change
+WEB_SRC := $(shell find web/src -type f) web/index.html web/package.json web/package-lock.json web/vite.config.ts
+
+web: web/dist/index.html  ## build the web app into web/dist
+
+web/dist/index.html: $(WEB_SRC)
 	cd web && npm ci && npm run build
 
 sample: web     ## run with made-up numbers: no cloud account needed
