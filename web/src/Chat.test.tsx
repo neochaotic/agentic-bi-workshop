@@ -8,7 +8,7 @@ const query: QueryResult = { model: "sales", columns: ["net_revenue"], rows: [[1
 
 function chat(info = {}) {
   render(
-    <Chat info={{ source: "sample", agent: true, agent_model: "fake", data_agent: true, ...info }} questions={["How much?"]}
+    <Chat info={{ source: "sample", agent: true, agent_model: "fake", data_agent: true, ...info }} questions={["How much?"]} model={{ metrics: {}, dimensions: {}, questions: [] }}
       dashboard="sales" filters={{}} chart={null} drill={[]} busy={false} onBusy={() => {}} onClearChart={() => {}} onOpenDashboard={() => {}} />,
   );
 }
@@ -64,7 +64,7 @@ it("sends a question from a card with what it is about, as ids and members", asy
   const chart: Chart = { id: "margin", title: "Margin", type: "bar", width: 6, metrics: ["m"], dimensions: ["category"], ask: ["Why {member}?"] };
   const drill = [{ member: "Home", by: "month" }];
   render(
-    <Chat ref={ref} info={{ source: "sample", agent: true, agent_model: "fake", data_agent: true }} questions={["How much?"]} busy={false} onBusy={() => {}}
+    <Chat ref={ref} info={{ source: "sample", agent: true, agent_model: "fake", data_agent: true }} questions={["How much?"]} model={{ metrics: {}, dimensions: {}, questions: [] }} busy={false} onBusy={() => {}}
       dashboard="sales" filters={{ year: ["2026"] }} chart={chart} drill={drill} onClearChart={() => {}} onOpenDashboard={() => {}} />,
   );
   expect(screen.getByText("Margin › Home")).toBeTruthy();

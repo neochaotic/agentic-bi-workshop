@@ -37,6 +37,7 @@ from pydantic import BaseModel, ValidationError
 from .catalog import Catalog, QueryResult
 from .designer import Drafts, check
 from .knowledge import Knowledge
+from .progress import Progress
 from .semantic import Request, RequestError
 
 log = logging.getLogger("mirante")
@@ -374,6 +375,7 @@ class Agents:
             before_agent_callback=start_step_count,
             before_model_callback=answer_on_last_step,
         )
+        self.progress = Progress(catalog)  # what the agents are doing, for the chat
         self.sessions = InMemorySessionService()
         self._recent: OrderedDict[tuple[str, str], None] = OrderedDict()
         self.runners = {"semantic": self._runner(self._app(APP, self.analyst))}
@@ -392,6 +394,7 @@ class Agents:
             # the analyst hands questions to the designer and the explorer: each agent
             # keeps its own cached prompt (models without explicit caching ignore it)
             context_cache_config=ContextCacheConfig(),
+            plugins=[self.progress],
         )
 
     def _runner(self, app: App) -> Runner:
@@ -419,6 +422,7 @@ class Agents:
         if runner is None:
             raise ValueError(f"engine {engine} is not configured")
         await self._keep(runner.app_name, session_id)
+        self.progress.start(session_id)
         text = f"Context (what I am looking at): {context}\n\nQuestion: {question}" if context else question
         final = ""
         async for event in runner.run_async(

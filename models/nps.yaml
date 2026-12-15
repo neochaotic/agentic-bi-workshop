@@ -8,6 +8,11 @@ source: |
   JOIN `{dataset}.dim_store` AS st ON st.store_id = n.store_id
   JOIN `{dataset}.dim_customer` AS c ON c.customer_id = n.customer_id
 
+# Dashboards worth asking the agent for: cards in an empty chat.
+starters:
+  - title: Customer satisfaction
+    ask: "Build a dashboard about customer satisfaction: how NPS changed this year, in which regions and what people complain about."
+
 questions:
   - How is NPS trending by month?
   - Why did NPS drop in the South?

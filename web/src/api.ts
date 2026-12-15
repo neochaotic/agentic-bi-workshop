@@ -4,8 +4,8 @@
 export type Filters = Record<string, string[]>;
 
 export interface Metric { label: string; format: "number" | "currency" | "percent"; description?: string }
-export interface Dimension { label: string; type: string; description?: string }
-export interface Model { metrics: Record<string, Metric>; dimensions: Record<string, Dimension>; questions: string[] }
+export interface Dimension { label: string; type: string; description?: string; time?: boolean }
+export interface Model { metrics: Record<string, Metric>; dimensions: Record<string, Dimension>; questions: string[]; starters?: { title: string; ask: string }[] }
 
 /** One click down: the member clicked and the dimension to split it by. */
 export interface Step { member: string; by: string }
@@ -76,6 +76,7 @@ export const api = {
   discard: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}`, { method: "DELETE", headers: SAME_APP }),
   term: (id: string) => call<Term>(`/api/terms/${encodeURIComponent(id)}`),
   values: (dimension: string) => call<unknown[]>(`/api/dimensions/${encodeURIComponent(dimension)}/values`),
+  steps: (session: string) => call<string[]>(`/api/ask/semantic/${encodeURIComponent(session)}/steps`),
   ask: (body: { question: string; session_id: string; dashboard: string; chart?: string; filters: Filters; drill: Step[]; member?: string }) =>
     call<Answer>("/api/ask", post(body)),
 };

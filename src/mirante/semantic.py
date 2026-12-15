@@ -133,6 +133,8 @@ class Model:
     where: str = ""
     # Example business questions this model answers (shown as suggestions, sent to agents).
     questions: list[str] = field(default_factory=list)
+    # Dashboards worth asking for, one click away in an empty chat: title and request.
+    starters: list[dict[str, str]] = field(default_factory=list)
     # (question, request) pairs: verified queries for the data agent.
     examples: list[tuple[str, Request]] = field(default_factory=list)
 
@@ -192,6 +194,7 @@ class Model:
             description=raw.get("description", ""),
             where=str(raw.get("where") or "").strip(),
             questions=list(raw.get("questions") or []),
+            starters=[{"title": s["title"], "ask": s["ask"]} for s in raw.get("starters") or []],
         )
         for i, ex in enumerate(raw.get("examples") or []):
             try:
@@ -305,12 +308,13 @@ class Model:
             "name": self.name,
             "description": self.description,
             "questions": self.questions,
+            "starters": self.starters,
             "metrics": {
                 k: {"label": m.label, "format": m.format, "description": m.description}
                 for k, m in self.metrics.items()
             },
             "dimensions": {
-                k: {"label": d.label, "type": d.type, "description": d.description}
+                k: {"label": d.label, "type": d.type, "description": d.description, "time": d.time}
                 for k, d in self.dimensions.items()
             },
         }

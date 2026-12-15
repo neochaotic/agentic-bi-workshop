@@ -171,3 +171,23 @@ details summary { color: var(--brand); font-weight: 600; cursor: pointer; }
   .drill, .menu-item { padding-block: 11px; }
   .question, .crumb { padding-block: 8px; }
 }
+
+/* the chat: what the agents are doing, and the answer's own chart */
+.steps { list-style: none; margin: 0; padding: 0 4px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.steps li { display: flex; align-items: center; gap: 8px; color: var(--text-muted); animation: step-in 0.25s ease-out; }
+.steps li::before { content: "✓"; width: 12px; text-align: center; color: var(--brand); font-weight: 700; }
+.steps .now { color: var(--text); font-weight: 600; }
+.steps .now::before { content: ""; width: 8px; height: 8px; margin: 0 2px; border-radius: 50%; background: var(--accent); animation: pulse 1.1s ease-in-out infinite; }
+@keyframes step-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .steps li, .steps .now::before { animation: none; } }
+.answer-chart { margin: 8px 0 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+.answer-chart figcaption { font-size: 13px; font-weight: 600; }
+.answer-chart .echart { height: 230px; }
+
+.starters { display: flex; flex-direction: column; gap: 6px; margin: auto 0; }
+.starters h3 { margin: 0; font-size: 16px; }
+.starters p { margin: 0 0 6px; }
+.starters > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.starter { min-height: 56px; padding: 10px 12px; text-align: left; font: inherit; font-weight: 600; color: var(--brand); background: var(--tag-bg); border: 1px solid transparent; border-radius: 10px; cursor: pointer; }
+.starter:hover { border-color: var(--accent); }

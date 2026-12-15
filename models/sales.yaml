@@ -14,6 +14,13 @@ source: |
   LEFT JOIN `{dataset}.dim_customer` AS c ON c.customer_id = s.customer_id
   LEFT JOIN `{dataset}.dim_promotion` AS pr ON pr.promotion_id = s.promotion_id
 
+# Dashboards worth asking the agent for: cards in an empty chat.
+starters:
+  - title: Returns
+    ask: "Build a dashboard about returns: where, which categories and why."
+  - title: Promotion payoff
+    ask: "Build a dashboard to decide whether to repeat the Home Mega Sale: revenue, margin and what happened month by month."
+
 questions:
   - How is net revenue this year compared with last year?
   - Which channel grows the fastest?

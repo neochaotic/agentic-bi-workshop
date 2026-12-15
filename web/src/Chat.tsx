@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from "react";
-import { api, type Answer, type Chart, type Filters, type Info, type QueryResult, type Step } from "./api";
+import { api, type Answer, type Chart, type Filters, type Info, type Model, type QueryResult, type Step } from "./api";
+import { AnswerChart } from "./AnswerChart";
 import { Terms } from "./Terms";
 import { chartQuestions } from "./drill";
 
@@ -19,8 +20,7 @@ interface Props {
   onBusy: (busy: boolean) => void;
   info: Info;
   questions: string[];
-  /** Metric and dimension labels, by id. */
-  labels?: Record<string, string>;
+  model: Model;
   dashboard: string;
   filters: Filters;
   chart: Chart | null;
@@ -30,7 +30,7 @@ interface Props {
 }
 
 /** The agent panel. The server keeps the conversation in an ADK session; the browser only names it. */
-export function Chat({ ref, busy, onBusy, info, questions, labels = {}, dashboard, filters, chart, drill, onClearChart, onOpenDashboard }: Props) {
+export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, filters, chart, drill, onClearChart, onOpenDashboard }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [sessionId] = useState(() => crypto.randomUUID());
@@ -99,17 +99,31 @@ export function Chat({ ref, busy, onBusy, info, questions, labels = {}, dashboar
             Official metrics only: the BigQuery data agent is off. Run <code>mirante dw agent</code> and set <code>MIRANTE_DATA_AGENT</code>, then restart.
           </p>
         )}
+        {info.agent && !messages.length && !busy && !!model.starters?.length && (
+          <section className="starters" aria-label="Build a dashboard">
+            <h3>Build a dashboard</h3>
+            <p className="muted small">The agent picks the metrics and draws the pages. You review and publish.</p>
+            <div>
+              {model.starters.map((s) => (
+                <button key={s.title} className="starter" title={s.ask} onClick={() => void ask(s.ask, { chart: null, drill: [] })}>
+                  {s.title}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
         {messages.map((m, i) => (
           <div key={i} className={`bubble ${m.role}${m.error ? " error" : ""}`}>
             {m.answer && (m.answer.delegated || m.answer.queries.length > 0) && <Trust delegated={m.answer.delegated} />}
             <p>{m.text}</p>
+            {m.answer && <AnswerChart answer={m.answer} model={model} />}
             {m.answer?.drafts?.map((id) => (
               <button key={id} className="chip draft-link" onClick={(e) => onOpenDashboard(id, e.currentTarget)}>Open draft: {id}</button>
             ))}
-            {m.answer && (m.answer.queries.length > 0 || !!m.answer.terms?.length) && <Provenance answer={m.answer} labels={labels} withTerm={info.explained ?? []} />}
+            {m.answer && (m.answer.queries.length > 0 || !!m.answer.terms?.length) && <Provenance answer={m.answer} model={model} withTerm={info.explained ?? []} />}
           </div>
         ))}
-        {busy && <p className="muted small">Thinking…</p>}
+        {busy && <Steps session={sessionId} />}
       </div>
       <div className="suggestions">
         {suggestions.map((s) => (
@@ -127,6 +141,23 @@ export function Chat({ ref, busy, onBusy, info, questions, labels = {}, dashboar
 
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** What the agents are doing, while the person waits. */
+function Steps({ session }: { session: string }) {
+  const [steps, setSteps] = useState<string[]>([]);
+  useEffect(() => {
+    let live = true;
+    const read = () => api.steps(session).then((s) => { if (live) setSteps(s); }, () => {}); // a missed read is not worth an error
+    const timer = setInterval(read, 900);
+    return () => { live = false; clearInterval(timer); };
+  }, [session]);
+  return (
+    <ol className="steps" aria-label="What the agent is doing">
+      {steps.map((s, i) => <li key={s} className={i < steps.length - 1 ? "done" : "now"}>{s}</li>)}
+      {!steps.length && <li className="now">Reading your question</li>}
+    </ol>
+  );
+}
+
 /** One label per answer; "See the SQL" tells who wrote each query. */
 function Trust({ delegated }: { delegated?: boolean }) {
   return delegated
@@ -136,11 +167,11 @@ function Trust({ delegated }: { delegated?: boolean }) {
 
 /** Shows which metrics the answer used, and every query it ran: who wrote the
  * SQL (our semantic layer or the BigQuery data agent), what it returned, and the SQL. */
-function Provenance({ answer, labels, withTerm }: { answer: Answer; labels: Record<string, string>; withTerm: string[] }) {
+function Provenance({ answer, model, withTerm }: { answer: Answer; model: Model; withTerm: string[] }) {
   const [wide, setWide] = useState(false);
   const ids = [...new Set(answer.queries.flatMap((q) => (q.model === "bigquery-data-agent" ? [] : q.columns)))];
   const explained = (answer.terms ?? []).map((t) => ({ id: t.id, label: t.name, term: true }));
-  const used = ids.map((id) => ({ id, label: labels[id] ?? id, term: withTerm.includes(id) })).filter((t) => !explained.some((e) => e.label === t.label));
+  const used = ids.map((id) => ({ id, label: model.metrics[id]?.label ?? model.dimensions[id]?.label ?? id, term: withTerm.includes(id) })).filter((t) => !explained.some((e) => e.label === t.label));
   return (
     <div className="provenance">
       <Terms terms={[...explained, ...used]} />

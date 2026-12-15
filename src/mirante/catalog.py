@@ -84,7 +84,7 @@ class Catalog:
 
     def public(self) -> dict:
         """Labels and formats of every metric and dimension, for the browser. No SQL."""
-        out: dict[str, Any] = {"models": {}, "metrics": {}, "dimensions": {}, "questions": []}
+        out: dict[str, Any] = {"models": {}, "metrics": {}, "dimensions": {}, "questions": [], "starters": []}
         default = self.model()
         for m in [default, *(m for m in self.models.values() if m is not default)]:
             p = m.public()
@@ -93,4 +93,5 @@ class Catalog:
             for k, v in p["dimensions"].items():
                 out["dimensions"].setdefault(k, v)
             out["questions"] += m.questions
+            out["starters"] += m.starters
         return out

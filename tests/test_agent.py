@@ -315,3 +315,31 @@ async def test_on_sample_data_the_analyst_is_told_the_numbers_are_made_up(catalo
     llm = Script(steps={"analyst": [text("Made-up sample numbers: 1.")]})
     await Agents(llm, catalog).ask("orders?")
     assert "Made-up numbers" in str(llm.seen[0].config.system_instruction)
+
+
+async def test_the_chat_can_see_each_step_while_it_waits(catalog):
+    seen = []
+
+    class Watch(Script):
+        async def generate_content_async(self, llm_request, stream=False):
+            seen.append(list(agents.progress.steps("c1")))
+            async for r in super().generate_content_async(llm_request, stream):
+                yield r
+
+    llm = Watch(
+        steps={
+            "analyst": [
+                call("query_metrics", metrics=["net_revenue"], dimensions=["category"]),
+                call("explain_term", term="net revenue"),
+                text("ok"),
+                text("again"),
+            ]
+        }
+    )
+    agents = Agents(llm, catalog, knowledge=Knowledge(catalog.models))
+    await agents.ask("q", session_id="c1")
+    assert seen[0] == [] and seen[1] == ["Querying Net revenue by category"]
+    assert seen[2][1] == "Reading “net revenue” in the business glossary"
+    await agents.ask("q2", session_id="c1")
+    assert agents.progress.steps("c1") == []  # a new question starts clean
+    assert agents.progress.steps("other") == []

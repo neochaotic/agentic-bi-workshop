@@ -222,6 +222,11 @@ def create_app(
         )
         return answer
 
+    @app.get("/api/ask/{engine}/{session_id}/steps")
+    async def steps(engine: Literal["semantic", "bigquery"], session_id: str) -> list[str]:
+        """What the agents did so far for the question of this chat that is running."""
+        return agents.progress.steps(f"{engine}-{session_id}") if agents else []
+
     app.mount("/mcp", mcp_app)
 
     if web_dir and Path(web_dir).is_dir():

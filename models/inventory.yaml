@@ -7,6 +7,11 @@ source: |
   JOIN `{dataset}.dim_store` AS st ON st.store_id = i.store_id
   JOIN `{dataset}.dim_product` AS p ON p.product_id = i.product_id
 
+# Dashboards worth asking the agent for: cards in an empty chat.
+starters:
+  - title: Stockouts
+    ask: "Build a dashboard for the operations team about stockouts: which stores, which categories and since when."
+
 questions:
   - Which stores have the most stockouts this year?
   - Did stockouts in Electronics change after June 2026?

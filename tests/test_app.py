@@ -167,3 +167,11 @@ def test_terms(catalog):
         assert c.get("/api/terms/nope").status_code == 404
         explained = c.get("/api/info").json()["explained"]
         assert "net_revenue" in explained and "month" not in explained
+
+
+def test_the_browser_gets_dashboard_starters_and_time_dimensions(client):
+    m = client.get("/api/model").json()
+    assert [s["title"] for s in m["starters"]][:2] == ["Returns", "Promotion payoff"] and len(
+        m["starters"]
+    ) == 4
+    assert m["dimensions"]["month"]["time"] and not m["dimensions"]["store"]["time"]
