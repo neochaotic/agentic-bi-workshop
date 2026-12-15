@@ -27,7 +27,7 @@ before Part 4 if you can.
 
 | Part | What you get |
 |---|---|
-| 1. Project | a Google Cloud project with billing, the APIs and your sign-in |
+| 1. Project | your project checked, the warm-up started, the app's credentials |
 | 2. Code | the workshop app, running on made-up data |
 | 3. Warehouse | 8 tables and about 18 million sales lines in BigQuery |
 | 4. Knowledge | descriptions, a business glossary and a BigQuery data agent |
@@ -35,9 +35,13 @@ before Part 4 if you can.
 | 6. Cloud Run | the BI app running on Cloud Run, with its own service account |
 | 7. Clean up | everything deleted |
 
-It takes about **75 minutes** at a relaxed pace. The commands themselves run
-for about 20 minutes: the agents answering in Task 15 and the Cloud Run build
-in Task 20 take most of it.
+It takes about **70 minutes** at a relaxed pace. The setup that teaches
+nothing by itself (the APIs, the tools, the packages, the web build, the
+service accounts and a first Cloud Run deploy) runs as a **warm-up** in the
+background from Task 3 on, about 4 to 6 minutes, while you follow the
+explanations. The warehouse, the glossary and the data agent you build
+yourself, in Parts 3 and 4. Each task that uses a warm-up step shows the
+command to run that step yourself (⚠️), in case it failed.
 
 **What it costs**, per participant: building the warehouse bills about
 1.4 GiB of queries and stores about 2.5 GiB (US$ 0.05 a month). Using it reads
@@ -54,7 +58,19 @@ their free tiers for a lab. Part 7 deletes it all.
 
 **Times:** each task shows ⏱ the time to read, paste and check it, and how
 long its commands run. Commands that run more than a few seconds say so, so
-you know it has not hung.
+you know it has not hung. The times are averages measured on a fresh project.
+
+**Pacing**, for the instructor (minutes from the start, at a relaxed pace):
+
+| Part | Tasks | Takes | Clock | The warm-up meanwhile |
+|---|---|---|---|---|
+| 1. Project | 1 to 5 | 8 min | 0 to 8 | started in Task 3: APIs (1 min), then uv, packages, web; service accounts |
+| 2. Code | 6 to 8 | 8 min | 8 to 16 | Task 6 may wait up to 1 min for `deps`; the deploy runs (about 4 min) |
+| 3. Warehouse | 9 to 10 | 6 min | 16 to 22 | done; the build runs 1 min |
+| 4. Knowledge | 11 to 13 | 6 min | 22 to 28 | glossary 1:20, data agent 10 s |
+| 5. Agents | 14 to 17 | 30 min | 28 to 58 | each answer 25 to 60 s; the longest part, keep time here |
+| 6. Cloud Run | 18 to 20 | 10 min | 58 to 68 | only a 30 s update: the warm-up deployed already |
+| 7. Clean up | 21 | 4 min | 68 to 72 | |
 
 ---
 
@@ -62,7 +78,7 @@ you know it has not hung.
 
 ### Task 1. Open Cloud Shell and pick a project
 
-⏱ about 3 min · commands: about 30 s for the first gcloud call
+⏱ about 3 min · commands: about 15 s
 
 1. Open [console.cloud.google.com](https://console.cloud.google.com) and sign
    in with the account you use for the workshop.
@@ -82,13 +98,20 @@ for P in "$(env -u CLOUDSDK_CORE_PROJECT gcloud config get-value project 2>/dev/
 done
 if [ -n "$PROJECT_ID" ]; then
 gcloud config set project "$PROJECT_ID" --quiet 2>/dev/null
-export CLOUDSDK_CORE_PROJECT=$PROJECT_ID
-grep -qsx "export CLOUDSDK_CORE_PROJECT=$PROJECT_ID" ~/mirante.env || cat > ~/mirante.env <<EOF
-export PROJECT_ID=$PROJECT_ID
-export CLOUDSDK_CORE_PROJECT=$PROJECT_ID
-export GOOGLE_CLOUD_PROJECT=$PROJECT_ID
-export MIRANTE_DATASET=workshop_dw
-EOF
+grep -qsx "export PROJECT_ID=$PROJECT_ID" ~/mirante.env || : > ~/mirante.env  # a new project starts afresh
+setting() { grep -q "^export $1=" ~/mirante.env || echo "export $1=$2" >> ~/mirante.env; }
+setting PROJECT_ID "$PROJECT_ID"
+setting CLOUDSDK_CORE_PROJECT "$PROJECT_ID"
+setting GOOGLE_CLOUD_PROJECT "$PROJECT_ID"
+setting GOOGLE_CLOUD_QUOTA_PROJECT "$PROJECT_ID"
+setting MIRANTE_DATASET workshop_dw
+setting REGION us-central1
+setting BUILD_SA "mirante-build@$PROJECT_ID.iam.gserviceaccount.com"
+setting RUN_SA "mirante-run@$PROJECT_ID.iam.gserviceaccount.com"
+setting GOOGLE_GENAI_USE_VERTEXAI true
+setting GOOGLE_CLOUD_LOCATION global
+setting MIRANTE_AGENT_MODEL gemini-4-hydrogen
+setting PATH '"$HOME/.local/bin:$PATH"'
 source ~/mirante.env
 gcloud projects describe "$PROJECT_ID" --format='value(projectId,lifecycleState)'
 echo "settings saved"
@@ -121,30 +144,47 @@ gcloud billing projects describe "$PROJECT_ID" --format='value(billingEnabled)'
 billing account: ask your instructor, or link one in the console (**Billing** ›
 **Link a billing account**). BigQuery and Gemini do not work without it.
 
-### Task 3. Turn on the APIs
+### Task 3. Start the warm-up
 
-⏱ about 2 min · commands: 1 to 2 min in a new project
+⏱ about 2 min · commands: about 20 s; the warm-up then runs 4 to 6 min in the background
+
+This block gets the code and starts the **warm-up**: a script
+(`scripts/warmup.sh`) that does, in the background, the slow setup you do not
+need to watch. While it runs, keep going: the tasks below explain each piece,
+and each one waits for its step when it needs it.
 
 ```bash
 source ~/mirante.env
-gcloud services enable \
-  bigquery.googleapis.com \
-  dataplex.googleapis.com \
-  geminidataanalytics.googleapis.com \
-  cloudaicompanion.googleapis.com \
-  aiplatform.googleapis.com \
-  cloudresourcemanager.googleapis.com \
-  datalineage.googleapis.com \
-  run.googleapis.com \
-  cloudbuild.googleapis.com \
-  artifactregistry.googleapis.com
-gcloud services list --enabled --format='value(config.name)' \
-  | grep -E 'bigquery.googleapis|dataplex|geminidataanalytics|cloudaicompanion|aiplatform|cloudresourcemanager|datalineage|^run\.|cloudbuild|artifactregistry' | sort
+cd ~
+if [ -d agentic-bi-workshop ]; then git -C agentic-bi-workshop pull --ff-only; \
+else git clone https://github.com/neochaotic/agentic-bi-workshop.git; fi
+cd ~/agentic-bi-workshop
+scripts/warmup.sh start
 ```
 
-**Check:** ten lines, one per API. It can take a minute or two. A newly
-enabled API can answer `403` for a few minutes: if a later task fails with
-`403` right after this one, wait 2 minutes and run it again.
+**Check:** it prints `warm-up started in the background` and a list of steps,
+the first ones `running`. See where it is at any time with:
+
+```bash
+~/agentic-bi-workshop/scripts/warmup.sh status
+```
+
+| Step | What it does | Explained in |
+|---|---|---|
+| `apis` | turns on the Google Cloud APIs (list below) | this task |
+| `tools` | installs `uv` and Node 22 in Cloud Shell | Task 6 |
+| `deps` | Python 3.14 and the packages, pinned in `uv.lock` (`uv sync`) | Task 6 |
+| `web` | builds the web app (`make web`) | Task 8 |
+| `accounts` | the two service accounts of the Cloud Run app, and their roles | Task 18 |
+| `deploy` | builds the container on Cloud Build and deploys it to Cloud Run (the data agent is added in Task 19) | Task 19 |
+
+If a step says `FAILED`, `scripts/warmup.sh log <step>` shows why and
+`scripts/warmup.sh run <step>` runs it again in front of you; then
+`scripts/warmup.sh start` resumes the rest. A newly enabled API can answer
+`403` for a few minutes: if a step fails with `403` right at the start, wait
+2 minutes and run it again.
+
+The APIs the `apis` step turns on:
 
 | API | Used for |
 |---|---|
@@ -154,8 +194,8 @@ enabled API can answer `403` for a few minutes: if a later task fails with
 | `cloudaicompanion` | Gemini for Google Cloud, which the data agent runs on |
 | `aiplatform` | Gemini on Vertex AI, for the app's agents |
 | `cloudresourcemanager` | the project number, which catalog names use |
-| `datalineage` | records which query built each table; it must be on a few minutes before the build (Task 9), or the build is not recorded |
-| `run`, `cloudbuild`, `artifactregistry` | the deploy in Part 6: Cloud Build builds the container, Artifact Registry stores it, Cloud Run runs it |
+| `datalineage` | records which query built each table; it must be on a few minutes before the build (Task 9), which the warm-up gives it |
+| `run`, `cloudbuild`, `artifactregistry` | the deploy: Cloud Build builds the container, Artifact Registry stores it, Cloud Run runs it |
 
 ### Task 4. Check your roles
 
@@ -186,9 +226,6 @@ calls (the quota project), and checks that the credentials work:
 
 ```bash
 source ~/mirante.env
-grep -q GOOGLE_CLOUD_QUOTA_PROJECT ~/mirante.env || \
-  echo "export GOOGLE_CLOUD_QUOTA_PROJECT=$PROJECT_ID" >> ~/mirante.env
-source ~/mirante.env
 gcloud auth application-default print-access-token >/dev/null 2>&1 \
   && echo "ADC ok, quota project $GOOGLE_CLOUD_QUOTA_PROJECT" \
   || echo "NO ADC: do the sign-in below"
@@ -207,73 +244,68 @@ gcloud auth application-default login --no-launch-browser
 gcloud auth application-default set-quota-project "$PROJECT_ID"
 ```
 
-**What you just did:** a project with billing, the APIs the lab uses, and the
-credentials the app uses to call BigQuery, Knowledge Catalog and Gemini.
+**What you just did:** picked your project and checked its billing and your
+roles, started the warm-up (the APIs and the rest of the setup), and checked
+the credentials the app uses to call BigQuery, Knowledge Catalog and Gemini.
 
 ---
 
 ## Part 2. Code
 
-### Task 6. Get the code and the tools
+### Task 6. The tools
 
-⏱ about 3 min · commands: about 30 s (clone and uv install)
+⏱ about 2 min · commands: waits for the warm-up's `deps` step (about 2 min after Task 3)
 
-```bash
-source ~/mirante.env
-cd ~
-if [ -d agentic-bi-workshop ]; then git -C agentic-bi-workshop pull --ff-only; \
-else git clone https://github.com/neochaotic/agentic-bi-workshop.git; fi
-command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
-grep -q 'local/bin' ~/mirante.env || echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/mirante.env
-source ~/mirante.env
-NODE_MAJOR=$(node -v 2>/dev/null | sed 's/^v//; s/\..*//')
-if [ "${NODE_MAJOR:-0}" -lt 22 ]; then
-  source ~/.nvm/nvm.sh && nvm install 22 >/dev/null && \
-  echo 'source ~/.nvm/nvm.sh && nvm use 22 >/dev/null' >> ~/mirante.env
-fi
-source ~/mirante.env
-uv --version
-node --version
-```
-
-**Check:** `uv --version` prints a version, and `node --version` prints `v22`
-or newer (the block installs Node 22 when Cloud Shell has an older one).
-
-### Task 7. Install and test
-
-⏱ about 3 min · commands: 1 to 2 min the first time (Python 3.14 and packages download), then a few seconds
+The warm-up installed `uv` (Python's package manager) and Node 22, and
+`uv sync` downloaded Python 3.14 and the exact packages pinned in `uv.lock`, so
+everyone has the same versions.
 
 ```bash
 source ~/mirante.env
 cd ~/agentic-bi-workshop
-uv sync
-uv run pytest -q
+scripts/warmup.sh wait deps
+uv --version
+node --version
 ```
 
-`uv sync` downloads Python 3.14 and the pinned packages (`uv.lock`), so
-everyone gets the same versions.
+**Check:** `deps done`, then a `uv` version and `v22` or newer.
+
+⚠️ If it says `FAILED`: `scripts/warmup.sh run tools`, then
+`scripts/warmup.sh run deps`.
+
+### Task 7. Run the tests
+
+⏱ about 2 min · commands: about 20 s
+
+```bash
+source ~/mirante.env
+cd ~/agentic-bi-workshop
+uv run pytest -q
+```
 
 **Check:** the last line says `passed`, with no `failed`.
 
 ### Task 8. First look, on made-up data
 
-⏱ about 4 min · commands: about 1 min to build the web app the first time, then the app starts in seconds
+⏱ about 4 min · commands: the app starts in seconds (the warm-up built the web app)
 
 ```bash
 source ~/mirante.env
 cd ~/agentic-bi-workshop
+scripts/warmup.sh wait web
 make sample
 ```
 
-It first builds the web app (npm, about a minute the first time), then
-starts the server. When it prints `Uvicorn running on http://127.0.0.1:8080`,
+It starts the server. When it prints `Uvicorn running on http://127.0.0.1:8080`,
 click **Web Preview** (the eye icon in the Cloud Shell toolbar) › **Preview on port 8080**.
 
 **Check:** the dashboard "Maré retail" opens with charts. The numbers are
 random: the data is not in BigQuery yet. The chat says the agent is off; that
 is expected.
 
-Press `Ctrl+C` in Cloud Shell to stop the app.
+⚠️ If `web` says `FAILED`: `scripts/warmup.sh run web`, then the block again.
+
+**Before the next task**, press `Ctrl+C` in Cloud Shell to stop the app: the next block will not run while it is running.
 
 **What you just did:** installed the app and saw its dashboard on made-up
 numbers. The dashboard is `dashboards/sales.yaml`: it only names metrics, and
@@ -285,7 +317,7 @@ numbers. The dashboard is `dashboards/sales.yaml`: it only names metrics, and
 
 ### Task 9. Build the warehouse in BigQuery
 
-⏱ about 3 min · commands: about 1:10
+⏱ about 3 min · commands: about 1:05
 
 The tables are generated inside BigQuery by the SQL in `warehouse/sql`, the
 same data every time.
@@ -348,7 +380,7 @@ table and column, from `warehouse/schema.yaml`.
 
 ### Task 11. Create the business glossary in Knowledge Catalog
 
-⏱ about 3 min · commands: about 1:15
+⏱ about 3 min · commands: about 1:20
 
 ```bash
 source ~/mirante.env
@@ -368,7 +400,7 @@ The terms come from `warehouse/glossary.yaml`.
 
 ### Task 12. Create the BigQuery data agent
 
-⏱ about 2 min · commands: about 20 s
+⏱ about 2 min · commands: about 10 s
 
 ```bash
 source ~/mirante.env
@@ -383,7 +415,7 @@ and `17 verified queries, 22 glossary terms`, and the last line is
 `export MIRANTE_DATA_AGENT=projects/.../dataAgents/retail-workshop`.
 
 A deleted data agent keeps its id for 30 days. If you run the lab again after
-Task 22, the new agent gets the next free id (`retail-workshop-2`), and
+Task 21, the new agent gets the next free id (`retail-workshop-2`), and
 `dw agent-name` prints whichever one is live.
 
 The data agent gets the tables, their descriptions, the glossary terms and
@@ -430,15 +462,13 @@ glossary and verified queries built from the same metrics as the dashboards.
 
 ### Task 14. Run the app on BigQuery, with the agents
 
-⏱ about 3 min · commands: about 30 s (web build, then start)
+⏱ about 3 min · commands: the app starts in seconds
+
+The settings of Task 1 already point the agents at Gemini on Vertex AI
+(`GOOGLE_GENAI_USE_VERTEXAI`, `GOOGLE_CLOUD_LOCATION`, `MIRANTE_AGENT_MODEL`),
+and Task 12 added the data agent.
 
 ```bash
-source ~/mirante.env
-cat >> ~/mirante.env <<'EOF'
-export GOOGLE_GENAI_USE_VERTEXAI=true
-export GOOGLE_CLOUD_LOCATION=global
-export MIRANTE_AGENT_MODEL=gemini-4-hydrogen
-EOF
 source ~/mirante.env
 cd ~/agentic-bi-workshop
 make run
@@ -455,7 +485,7 @@ Keep the app running for Tasks 15 and 16.
 
 ### Task 15. Ask the agents
 
-⏱ about 15 min · commands: 20 to 90 s per answer; the exploratory one 1 to 2 min
+⏱ about 15 min · commands: 25 to 60 s per answer; the exploratory one up to 2 min
 
 The chat has two engines. **Semantic agent** is our ADK `analyst`: official
 numbers from the metrics, and it hands off to the data agent when no metric
@@ -509,7 +539,7 @@ verified queries. Compare its answers and its SQL with the semantic agent's.
 
 ### Task 16. Ask the agent for a dashboard
 
-⏱ about 6 min · commands: the designer takes 1 to 2 min
+⏱ about 6 min · commands: the designer takes about 1 min
 
 In the chat, with **Semantic agent**, ask:
 
@@ -530,7 +560,7 @@ see it with `ls ~/agentic-bi-workshop/dashboards`).
 > reasons more, takes about twice as long and costs about three times as much.
 > Switch back with `gemini-4-hydrogen` the same way.
 
-Press `Ctrl+C` in Cloud Shell to stop the app.
+**Before the next task**, press `Ctrl+C` in Cloud Shell to stop the app: the next block will not run while it is running.
 
 ### Task 17. Watch the agents think (ADK dev UI)
 
@@ -546,14 +576,14 @@ Open **Web Preview** › **Change port** › `8000` › **Change and Preview**. 
 question, and open each step: the model call, the tool it chose, the
 arguments and the rows that came back.
 
-Press `Ctrl+C` to stop it.
+**Before the next task**, press `Ctrl+C` to stop it.
 
 > 🔹 **Optional: grade the agents.** An agent is only as good as its answers,
 > so ADK can grade them: `adk eval` asks the six questions of Task 15 and a
 > judge model compares each answer with the expected one
 > (`adk/evals/retail_stories.evalset.json`). Change a prompt in
 > `src/mirante/*.md`, run it again, and see whether the agents got better or
-> worse. ⏱ commands: about 6 min (the first run also installs the evaluation packages)
+> worse. ⏱ commands: about 3:30 (the first run also installs the evaluation packages)
 >
 > ```bash
 > source ~/mirante.env
@@ -572,68 +602,37 @@ and a new dashboard came from the designer, as a draft that you published.
 
 ## Part 6. Cloud Run
 
-Until now the app ran inside your Cloud Shell. Here you deploy it as a
-service: Cloud Build turns the repository into a container (the `Dockerfile`),
-and Cloud Run runs it with its own service account, which only has the
-roles the app needs.
+Until now the app ran inside your Cloud Shell. The warm-up also deployed it as
+a service: Cloud Build turned the repository into a container (the
+`Dockerfile`), and Cloud Run runs it with its own service account, which only
+has the roles the app needs. Here you give that account the warehouse, connect
+the data agent and open the app.
 
-### Task 18. Pick a region
+### Task 18. The service accounts
 
-⏱ about 1 min · commands: a few seconds
-
-The deploy APIs are already on (Task 3).
-
-```bash
-source ~/mirante.env
-grep -q 'REGION=' ~/mirante.env || echo 'export REGION=us-central1' >> ~/mirante.env
-source ~/mirante.env
-echo "region $REGION"
-```
-
-**Check:** it prints `region us-central1`, next to the `US` dataset.
-
-### Task 19. Create the service accounts
-
-⏱ about 2 min · commands: about 0:45 (it waits 15 s for the new accounts)
+⏱ about 3 min · commands: a few seconds
 
 Two accounts, each with only what it needs: `mirante-build` builds the
-container, `mirante-run` is the identity of the running app.
+container, `mirante-run` is the identity of the running app. The warm-up's
+`accounts` step created them and gave them their project roles. This block
+checks them and adds the last one, now that the warehouse exists: read access
+to its dataset only, not to every dataset in the project.
 
 ```bash
 source ~/mirante.env
-cat >> ~/mirante.env <<'EOF'
-export BUILD_SA=mirante-build@$PROJECT_ID.iam.gserviceaccount.com
-export RUN_SA=mirante-run@$PROJECT_ID.iam.gserviceaccount.com
-EOF
-source ~/mirante.env
-gcloud iam service-accounts describe "$BUILD_SA" >/dev/null 2>&1 || gcloud iam service-accounts create mirante-build --display-name="Mirante build"
-gcloud iam service-accounts describe "$RUN_SA" >/dev/null 2>&1 || gcloud iam service-accounts create mirante-run --display-name="Mirante app"
-sleep 15  # a new service account takes a few seconds to be usable
-grant() {  # grant <account> <role>, retried while the account settles
-  for i in 1 2 3 4 5; do
-    gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$1" --role="$2" \
-      --condition=None --quiet >/dev/null 2>&1 && echo "ok  $2" && return
-    sleep 10
-  done
-  echo "FAILED  $2"
-}
-grant "$BUILD_SA" roles/run.builder
-for ROLE in roles/bigquery.jobUser roles/geminidataanalytics.dataAgentUser \
-            roles/cloudaicompanion.user roles/aiplatform.user; do
-  grant "$RUN_SA" "$ROLE"
-done
-# read access to the warehouse dataset only, not to every dataset in the project
-GRANTED=""
-for i in 1 2 3 4 5; do
-  bq query --project_id="$PROJECT_ID" --use_legacy_sql=false --quiet \
-    "GRANT \`roles/bigquery.dataViewer\` ON SCHEMA \`$PROJECT_ID.$MIRANTE_DATASET\` TO 'serviceAccount:$RUN_SA'" \
-    >/dev/null 2>&1 && GRANTED=1 && break
-  sleep 10
-done
-[ -n "$GRANTED" ] && echo "ok  bigquery.dataViewer on $MIRANTE_DATASET" || echo "FAILED  bigquery.dataViewer on $MIRANTE_DATASET"
+cd ~/agentic-bi-workshop
+scripts/warmup.sh wait accounts
+bq query --project_id="$PROJECT_ID" --use_legacy_sql=false --quiet \
+  "GRANT \`roles/bigquery.dataViewer\` ON SCHEMA \`$PROJECT_ID.$MIRANTE_DATASET\` TO 'serviceAccount:$RUN_SA'" \
+  && echo "ok  bigquery.dataViewer on $MIRANTE_DATASET"
+gcloud projects get-iam-policy "$PROJECT_ID" --flatten='bindings[].members' \
+  --filter="bindings.members:serviceAccount:mirante-" --format='table(bindings.members.split(":").slice(1:).join(""),bindings.role)'
+bq show --format=prettyjson "$PROJECT_ID:$MIRANTE_DATASET" | grep -B1 -A1 "$RUN_SA"
 ```
 
-**Check:** six lines that start with `ok`, none with `FAILED`.
+**Check:** `accounts done`, `ok  bigquery.dataViewer`, five project roles (the
+table below, without `dataViewer`), and the dataset's access list shows `mirante-run` as a
+`READER`.
 
 | Account | Role | Why |
 |---|---|---|
@@ -644,27 +643,43 @@ done
 | mirante-run | `cloudaicompanion.user` | Gemini for Google Cloud, which the data agent runs on |
 | mirante-run | `aiplatform.user` | Gemini on Vertex AI, for the ADK agents |
 
-### Task 20. Deploy to Cloud Run
+⚠️ If `accounts` says `FAILED`: `scripts/warmup.sh run accounts`. If the
+`GRANT` fails with `Not found`, the warehouse is missing: Task 9.
 
-⏱ about 5 min · commands: about 2:30 (the image build on Cloud Build is about 1:30); the first deploy in a new project takes up to 8 min, while gcloud creates the image repository and the source bucket
+### Task 19. The deploy to Cloud Run
 
-```bash
-source ~/mirante.env
-cd ~/agentic-bi-workshop
+⏱ about 3 min · commands: about 30 s for the update (the warm-up's `deploy` step takes about 4 min, up to 8 in a new project, long done by now)
+
+The warm-up ran this command (see it in `scripts/warmup.sh`, function
+`do_deploy`): it uploads the code, builds the container on Cloud Build with
+`mirante-build` (the web app with Node, then the Python app), and starts the
+service as `mirante-run`. The first time it also creates the Artifact
+Registry repository `cloud-run-source-deploy`.
+
+The data agent did not exist yet at that point, so the block below adds it to
+the service: a new revision with one more setting, without building again.
+
+```text
 gcloud run deploy mirante --source . --region "$REGION" --quiet \
   --build-service-account "projects/$PROJECT_ID/serviceAccounts/$BUILD_SA" \
   --service-account "$RUN_SA" \
   --no-allow-unauthenticated \
   --max-instances 1 --memory 1Gi --cpu 1 --timeout 300 \
-  --set-env-vars "GOOGLE_CLOUD_PROJECT=$PROJECT_ID,MIRANTE_DATASET=$MIRANTE_DATASET,GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_LOCATION=global,MIRANTE_AGENT_MODEL=$MIRANTE_AGENT_MODEL,MIRANTE_DATA_AGENT=$MIRANTE_DATA_AGENT"
+  --set-env-vars "GOOGLE_CLOUD_PROJECT=...,MIRANTE_DATASET=...,..."
 ```
 
-It uploads the code, builds the container on Cloud Build (you see the steps:
-the web app with Node, then the Python app) and starts the service. The first
-time it also creates the Artifact Registry repository `cloud-run-source-deploy`.
+```bash
+source ~/mirante.env
+cd ~/agentic-bi-workshop
+scripts/warmup.sh wait deploy
+gcloud run services update mirante --region "$REGION" --quiet \
+  --update-env-vars "MIRANTE_DATA_AGENT=$MIRANTE_DATA_AGENT"
+gcloud run services describe mirante --region "$REGION" \
+  --format='value(status.url,spec.template.spec.serviceAccountName,status.latestReadyRevisionName)'
+```
 
-**Check:** it ends with `Service [mirante] revision [mirante-00001-...] has
-been deployed and is serving 100 percent of traffic` and a `Service URL`.
+**Check:** `deploy done`, then the service URL, `mirante-run@...` and a
+revision `mirante-0000...`.
 
 Why these settings:
 
@@ -672,11 +687,17 @@ Why these settings:
   else spends your Gemini and BigQuery budget.
 * `--max-instances 1`: chats and dashboard drafts live in the app's memory and
   disk, so everyone must reach the same instance. They are lost when the
-  service restarts; dashboards you want to keep go into `dashboards/` in the
-  repository before you deploy.
+  service restarts.
 * `--timeout 300`: an agent answer can take more than a minute.
 
-### Task 21. Open the deployed app
+The container was built in the warm-up, before Task 16, so the dashboard you
+published there is not in it. 🔹 **Optional:** build and deploy again to
+include it (about 2:30): `scripts/warmup.sh run deploy`.
+
+⚠️ If it says `FAILED`: `scripts/warmup.sh log deploy` shows why, then
+`scripts/warmup.sh run deploy`.
+
+### Task 20. Open the deployed app
 
 ⏱ about 4 min · commands: the proxy starts in seconds; answers take 25 to 45 s
 
@@ -700,10 +721,10 @@ service account.
 
 If a draft you just made answers `Not found`, or the chat forgets the
 conversation, Cloud Run started a new instance: chats and drafts live in the
-instance's memory (Task 20). It happens most in the first minutes after a
+instance's memory (Task 19). It happens most in the first minutes after a
 deploy. Reload the page and ask again.
 
-Press `Ctrl+C` to stop the proxy; the service keeps running.
+**Before the next task**, press `Ctrl+C` to stop the proxy; the service keeps running.
 
 🔹 **Optional:** to let a colleague open it with their own proxy, give them
 the invoker role:
@@ -720,9 +741,9 @@ has the roles it needs.
 
 ## Part 7. Clean up
 
-### Task 22. Delete everything the lab created
+### Task 21. Delete everything the lab created
 
-⏱ about 3 min · commands: about 1 min
+⏱ about 4 min · commands: about 2 min
 
 ```bash
 source ~/mirante.env
@@ -740,6 +761,7 @@ gcloud projects remove-iam-policy-binding "$PROJECT_ID" --member="serviceAccount
 gcloud iam service-accounts delete "$RUN_SA" --quiet
 gcloud iam service-accounts delete "$BUILD_SA" --quiet
 uv run mirante dw clean --yes
+rm -rf ~/.mirante-warmup
 bq show "$PROJECT_ID:$MIRANTE_DATASET" >/dev/null 2>&1 && echo "dataset still there" || echo "dataset deleted"
 ```
 
@@ -763,7 +785,7 @@ gcloud storage buckets list --format='value(name)' | grep -E "^(run-sources-$PRO
 
 **Check:** the last line says `buckets deleted`.
 
-🔹 **Optional:** if you created a project only for this lab, you can delete
+🔹 **Optional:** if this project exists only for this lab, you can delete
 the whole project too: `gcloud projects delete "$PROJECT_ID"`. To use Cloud
 Shell for something else afterwards, also remove your settings:
 `rm ~/mirante.env`, then open a new tab.
@@ -774,14 +796,18 @@ Shell for something else afterwards, also remove your settings:
 
 | You see | Do this |
 |---|---|
+| a warm-up step says `FAILED` | `scripts/warmup.sh log <step>` shows why; `scripts/warmup.sh run <step>` runs it again in front of you; `scripts/warmup.sh start` resumes the rest |
 | `command not found: uv` or `mirante` after Cloud Shell restarted | `source ~/mirante.env`, then `cd ~/agentic-bi-workshop` |
 | `403` / `Permission denied` / `PERMISSION_DENIED` | Task 4: check the roles of the account in `gcloud auth list` |
 | `quota project` or `API not enabled` | Task 3, then Task 5 |
 | `default credentials were not found` or `Reauthentication is needed` | Task 5, with the sign-in at its end |
 | `Forbidden: host not allowed` or `origin not allowed` on port 8000 | start the dev UI with `make adk-web`, not with `adk web` |
 | errors with an account that is not your workshop account | Task 5 again: ADC belong to whoever signed in last |
+| a command runs three times longer than its ⏱ with no new output | press `Ctrl+C` and paste the same block again: every block can run twice |
+| the next block does nothing, or the prompt `$` is missing | an app is still running in that tab (Tasks 8, 14, 17, 20): press `Ctrl+C` first |
+| Web Preview opens a blank page or an error | allow third-party cookies for `*.cloudshell.dev` (or try a Chrome window without extensions), then open the preview again |
 | `Address already in use` on 8080 | an app is still running: press `Ctrl+C` in its tab, or `pkill -f mirante` |
 | the chat says the data agent is off | Task 12 again, then `source ~/mirante.env` and `make run` |
-| `gcloud run deploy` fails with `PERMISSION_DENIED` on the build | Task 19: check the `ok run.builder` line; wait a minute and deploy again |
-| the deployed app answers `403` in the chat | Task 19: the `mirante-run` roles; then deploy again (Task 20) |
+| the `deploy` step fails with `PERMISSION_DENIED` on the build | `scripts/warmup.sh log accounts` should show `ok  roles/run.builder`; wait a minute, then `scripts/warmup.sh run deploy` |
+| the deployed app answers `403` in the chat | Task 18: the `mirante-run` roles and the dataset `GRANT` |
 | the proxy says `port 8080 already in use` | the local app is still running: stop it with `Ctrl+C`, or use `--port 8081` and preview port 8081 |
