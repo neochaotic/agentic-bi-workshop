@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -76,11 +78,48 @@ class FakeAgents:
     def __init__(self):
         self.calls = []
 
-    async def ask(self, question, context="", session_id="default", engine="semantic"):
+    async def ask(self, question, context="", session_id="default", engine="semantic", on_step=None):
         from mirante.agent import Answer
 
         self.calls.append((session_id, engine))
+        if on_step is not None:
+            on_step({"agent": "analyst", "tool": "query_metrics", "text": "Querying Net revenue"})
+        if question == "boom":
+            raise RuntimeError("model down")
         return Answer(text=f"{engine}: {question}", model="fake", queries=[])
+
+
+def sse(text: str) -> list[tuple[str, dict]]:
+    out = []
+    for block in text.split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in block.splitlines() if not line.startswith(":"))
+        if "event" in lines:
+            out.append((lines["event"], json.loads(lines["data"])))
+    return out
+
+
+def test_ask_stream_sends_steps_then_the_answer(catalog):
+    agents = FakeAgents()
+    with TestClient(
+        create_app(catalog, agents, None), base_url="http://localhost:8080", headers={"X-Mirante": "1"}
+    ) as c:
+        r = c.post("/api/ask/stream", json={"question": "hi", "session_id": "s1"})
+        assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+        events = sse(r.text)
+        assert [k for k, _ in events] == ["step", "answer"]
+        assert events[0][1]["text"] == "Querying Net revenue"
+        assert events[1][1]["text"] == "semantic: hi"
+        assert sse(c.post("/api/ask/stream", json={"question": "boom"}).text)[-1][0] == "error"
+        assert (
+            c.post("/api/ask/stream", json={"question": "hi"}, headers={"X-Mirante": ""}).status_code == 403
+        )
+
+
+def test_ask_stream_is_off_without_agents(catalog):
+    with TestClient(
+        create_app(catalog, None, None), base_url="http://localhost:8080", headers={"X-Mirante": "1"}
+    ) as c:
+        assert c.post("/api/ask/stream", json={"question": "hi"}).status_code == 503
 
 
 def test_ask_routes_to_the_chosen_engine_and_session(catalog):

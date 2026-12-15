@@ -850,7 +850,8 @@ margin % by category*:
    promotion did it?
 3. Click **Home** in the path above the chart to go back one step, click the
    same month again and choose the question under **Ask**. While you wait, the
-   chat shows each step of the agent.
+   chat shows each step of the agents and a clock; afterwards, the steps stay
+   under the answer, in **How the agents got here**.
 
 **Check:** the month is `2026-08`, the promotion is the *Home Mega Sale 2026*,
 and the answer is labelled **Official** and comes with a chart. **SQL** on the

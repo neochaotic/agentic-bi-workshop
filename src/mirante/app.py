@@ -3,6 +3,7 @@ endpoint, the MCP endpoint and the built web app."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -12,7 +13,7 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi import Request as HTTPRequest
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -198,21 +199,70 @@ def create_app(
         values_cache[dim] = [row[0] for row in res.rows if row[0] is not None]
         return values_cache[dim]
 
-    @app.post("/api/ask")
-    async def ask(body: AskBody) -> Answer:
-        on = agents is not None and (body.engine == "semantic" or agents.data_agent)
-        if not on:
+    def agent_on(body: AskBody) -> Agents:
+        if agents is None or (body.engine == "bigquery" and not agents.data_agent):
             hint = (
                 "MIRANTE_DATA_AGENT"
                 if body.engine == "bigquery"
                 else "MIRANTE_AGENT_MODEL and a Gemini API key (GEMINI_API_KEY) or Vertex AI (GOOGLE_GENAI_USE_VERTEXAI=true)"
             )
             raise HTTPException(503, f"this agent is off: set {hint}, then restart")
-        context = screen_context(catalog, body)  # a drill that is not in the YAML stops here
+        return agents
+
+    @app.post("/api/ask")
+    async def ask(body: AskBody) -> Answer:
+        return await run(body, screen_context(catalog, body))
+
+    @app.post("/api/ask/stream")
+    async def ask_stream(body: AskBody):
+        """The same answer as server-sent events: a `step` for each tool call while
+        the agents work, then `answer` (or `error`), so the person sees progress."""
+        # fail fast, as a plain HTTP error: an agent that is off, a drill that is not in the YAML
+        agent_on(body)
+        context = screen_context(catalog, body)
+        queue: asyncio.Queue[tuple[str, object]] = asyncio.Queue()
+
+        async def work() -> None:
+            try:
+                answer = await run(body, context, on_step=lambda step: queue.put_nowait(("step", step)))
+                queue.put_nowait(("answer", answer.model_dump(mode="json")))
+            except HTTPException as e:
+                queue.put_nowait(("error", {"detail": e.detail}))
+            except Exception as e:  # noqa: BLE001
+                queue.put_nowait(("error", {"detail": str(e)}))
+
+        async def events():
+            task = asyncio.create_task(work())
+            try:
+                while True:
+                    try:
+                        kind, data = await asyncio.wait_for(queue.get(), timeout=5)
+                    except TimeoutError:
+                        yield ": still working\n\n"  # keeps proxies from closing a quiet stream
+                        continue
+                    yield f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+                    if kind != "step":
+                        return
+            finally:
+                if not task.done():
+                    task.cancel()
+
+        return StreamingResponse(
+            events(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    async def run(body: AskBody, context: str, on_step=None) -> Answer:
+        a = agent_on(body)
         start = time.monotonic()
         try:
-            answer = await agents.ask(  # type: ignore[union-attr]
-                body.question, context, f"{body.engine}-{body.session_id}", body.engine
+            answer = await a.ask(
+                body.question,
+                context,
+                f"{body.engine}-{body.session_id}",
+                body.engine,
+                on_step=on_step,
             )
         except Exception as e:  # noqa: BLE001 - report any model failure to the screen
             log.warning("⚠️ question failed after %.1f s: %s", time.monotonic() - start, str(e)[:300])
@@ -221,11 +271,6 @@ def create_app(
             "💬 question answered in %.1f s (%s)", time.monotonic() - start, who_answered(body.engine, answer)
         )
         return answer
-
-    @app.get("/api/ask/{engine}/{session_id}/steps")
-    async def steps(engine: Literal["semantic", "bigquery"], session_id: str) -> list[str]:
-        """What the agents did so far for the question of this chat that is running."""
-        return agents.progress.steps(f"{engine}-{session_id}") if agents else []
 
     app.mount("/mcp", mcp_app)
 

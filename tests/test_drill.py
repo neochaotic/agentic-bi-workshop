@@ -206,7 +206,7 @@ def test_the_question_reaches_the_agent_with_its_context(catalog):
     class Listening:
         model_name, data_agent = "fake", False
 
-        async def ask(self, question, context, *_):
+        async def ask(self, question, context, *_, **__):
             heard.append((question, context))
             return Answer(text="ok", model="fake", queries=[])
 
@@ -225,12 +225,13 @@ def test_a_bad_drill_stops_before_the_agent(catalog):
     class NoAgents:
         model_name, data_agent = "fake", False
 
-        async def ask(self, *_):
+        async def ask(self, *_, **__):
             raise AssertionError("the agent must not be called")
 
     with TestClient(
         create_app(catalog, NoAgents(), None), base_url="http://localhost:8080", headers={"X-Mirante": "1"}
     ) as c:
         body = {"question": "why?", "dashboard": "sales", "chart": "margin_by_category"}
-        r = c.post("/api/ask", json=body | {"drill": [{"member": "Home", "by": "planet"}]})
-        assert r.status_code == 400 and "cannot drill by 'planet'" in r.json()["detail"]
+        for path in ("/api/ask", "/api/ask/stream"):
+            r = c.post(path, json=body | {"drill": [{"member": "Home", "by": "planet"}]})
+            assert r.status_code == 400 and "cannot drill by 'planet'" in r.json()["detail"]

@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import OrderedDict
+from collections.abc import Callable
 from importlib.resources import files
 from typing import Any, Literal
 
@@ -37,7 +38,6 @@ from pydantic import BaseModel, ValidationError
 from .catalog import Catalog, QueryResult
 from .designer import Drafts, check, pages_without_a_chart
 from .knowledge import Knowledge
-from .progress import Progress
 from .semantic import Request, RequestError
 
 log = logging.getLogger("mirante")
@@ -63,6 +63,9 @@ class Answer(BaseModel):
     drafts: list[str] = []
     # Business terms the answer explained, read from Knowledge Catalog.
     terms: list[dict[str, str]] = []
+
+
+Step = Callable[[dict[str, str]], None]
 
 
 def _record(tool_context: ToolContext, result: QueryResult, delegated: bool = False) -> None:
@@ -376,7 +379,6 @@ class Agents:
             before_agent_callback=start_step_count,
             before_model_callback=answer_on_last_step,
         )
-        self.progress = Progress(catalog)  # what the agents are doing, for the chat
         self.sessions = InMemorySessionService()
         self._recent: OrderedDict[tuple[str, str], None] = OrderedDict()
         self.runners = {"semantic": self._runner(self._app(APP, self.analyst))}
@@ -395,7 +397,6 @@ class Agents:
             # the analyst hands questions to the designer and the explorer: each agent
             # keeps its own cached prompt (models without explicit caching ignore it)
             context_cache_config=ContextCacheConfig(),
-            plugins=[self.progress],
         )
 
     def _runner(self, app: App) -> Runner:
@@ -415,7 +416,12 @@ class Agents:
         return self.explorer is not None
 
     async def ask(
-        self, question: str, context: str = "", session_id: str = "default", engine: Engine = "semantic"
+        self,
+        question: str,
+        context: str = "",
+        session_id: str = "default",
+        engine: Engine = "semantic",
+        on_step: Step | None = None,
     ) -> Answer:
         if not question.strip():
             raise ValueError("empty question")
@@ -423,7 +429,6 @@ class Agents:
         if runner is None:
             raise ValueError(f"engine {engine} is not configured")
         await self._keep(runner.app_name, session_id)
-        self.progress.start(session_id)
         text = f"Context (what I am looking at): {context}\n\nQuestion: {question}" if context else question
         final = ""
         async for event in runner.run_async(
@@ -443,6 +448,9 @@ class Agents:
                 tool_thread_pool_config=ToolThreadPoolConfig(max_workers=8),
             ),
         ):
+            if on_step is not None:
+                for step in self.steps(event):
+                    on_step(step)
             if event.is_final_response() and event.content and event.content.parts:
                 final = "".join(p.text or "" for p in event.content.parts if not p.thought)
         session = await self.sessions.get_session(
@@ -458,3 +466,54 @@ class Agents:
             drafts=list(state.get("drafts", [])),
             terms=list(state.get("terms", [])),
         )
+
+    def steps(self, event: Any) -> list[dict[str, str]]:
+        """What an ADK event shows the person while they wait: one line per tool
+        call, in business words."""
+        out = []
+        for call in event.get_function_calls() or []:
+            text = describe_call(self.catalog, call.name, dict(call.args or {}))
+            if text:
+                out.append({"agent": event.author or "", "tool": call.name, "text": text})
+        return out
+
+
+def describe_call(catalog: Catalog, name: str, args: dict[str, Any]) -> str:
+    """A tool call as a short sentence for the chat's progress list. Unknown
+    tools get a generic line, so a new tool still shows that work goes on."""
+    pub = catalog.public()
+
+    def label(kind: str, ids: Any) -> str:
+        ids = ids if isinstance(ids, list) else []
+        names = [pub[kind].get(i, {}).get("label", i) for i in ids if isinstance(i, str)]
+        return ", ".join(names) if len(names) <= 3 else f"{', '.join(names[:2])} and {len(names) - 2} more"
+
+    match name:
+        case "query_metrics":
+            text = f"Querying {label('metrics', args.get('metrics')) or 'the metrics'}"
+            if dims := label("dimensions", args.get("dimensions")):
+                text += f" by {dims}"
+            filters = args.get("filters")
+            if isinstance(filters, dict) and filters:
+                text += " for " + "; ".join(
+                    f"{label('dimensions', [k])} {', '.join(map(str, v if isinstance(v, list) else [v]))}"
+                    for k, v in filters.items()
+                )
+            return text + " (official metrics)"
+        case "explain_term":
+            return f"Reading “{str(args.get('term', ''))[:60]}” in the business glossary"
+        case "list_metrics":
+            return "Reading the metric definitions of the semantic layer"
+        case "explorer":
+            return "Handing the question to the explorer: no metric covers it"
+        case "ask_data_agent":
+            return "Asking the BigQuery data agent, which writes its own SQL (exploratory)"
+        case "designer":
+            return "Handing the request to the designer agent"
+        case "list_dashboards":
+            return "Designer: looking at the dashboards that exist"
+        case "check_dashboard":
+            return "Designer: checking that every chart compiles"
+        case "save_draft":
+            return f"Designer: saving the draft {args.get('dashboard_id', '')}".rstrip()
+    return f"Using the tool {name}"

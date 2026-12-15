@@ -47,6 +47,9 @@ export interface Term extends TermRef {
   url: string;
   warning: string;
 }
+/** One thing the agents did while answering, in business words. */
+export interface AgentStep { agent: string; tool: string; text: string }
+export interface AskBody { question: string; session_id: string; dashboard: string; chart?: string; filters: Filters; drill: Step[]; member?: string }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
@@ -76,7 +79,42 @@ export const api = {
   discard: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}`, { method: "DELETE", headers: SAME_APP }),
   term: (id: string) => call<Term>(`/api/terms/${encodeURIComponent(id)}`),
   values: (dimension: string) => call<unknown[]>(`/api/dimensions/${encodeURIComponent(dimension)}/values`),
-  steps: (session: string) => call<string[]>(`/api/ask/semantic/${encodeURIComponent(session)}/steps`),
-  ask: (body: { question: string; session_id: string; dashboard: string; chart?: string; filters: Filters; drill: Step[]; member?: string }) =>
-    call<Answer>("/api/ask", post(body)),
+  ask: (body: AskBody) => call<Answer>("/api/ask", post(body)),
+  /** The same answer, with a step for each tool call while the agents work. */
+  askStream: async (body: AskBody, onStep: (s: AgentStep) => void): Promise<Answer> => {
+    const res = await fetch("/api/ask/stream", post(body));
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail ?? `HTTP ${res.status}`);
+    }
+    if (!res.body) return api.ask(body);
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      let end: number;
+      while ((end = buffer.indexOf("\n\n")) >= 0) {
+        const event = parseEvent(buffer.slice(0, end));
+        buffer = buffer.slice(end + 2);
+        if (!event) continue;
+        if (event.kind === "step") onStep(event.data as AgentStep);
+        else if (event.kind === "answer") return event.data as Answer;
+        else if (event.kind === "error") throw new Error((event.data as { detail?: string }).detail ?? "the agent failed");
+      }
+    }
+    throw new Error("the answer was cut off: ask again");
+  },
 };
+
+/** One server-sent event ("event: x" and "data: {...}" lines); comments start with ":". */
+export function parseEvent(block: string): { kind: string; data: unknown } | null {
+  let kind = "message";
+  let data = "";
+  for (const line of block.split("\n")) {
+    if (line.startsWith("event: ")) kind = line.slice(7);
+    else if (line.startsWith("data: ")) data += line.slice(6);
+  }
+  return data ? { kind, data: JSON.parse(data) } : null;
+}

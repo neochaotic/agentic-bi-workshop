@@ -1,10 +1,10 @@
 import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from "react";
-import { api, type Answer, type Chart, type Filters, type Info, type Model, type QueryResult, type Step } from "./api";
+import { api, type Answer, type Chart, type Filters, type Info, type Model, type QueryResult, type AgentStep, type Step } from "./api";
 import { AnswerChart } from "./AnswerChart";
 import { Terms } from "./Terms";
 import { chartQuestions } from "./drill";
 
-interface Message { role: "user" | "model"; text: string; answer?: Answer; error?: boolean }
+interface Message { role: "user" | "model"; text: string; answer?: Answer; error?: boolean; steps?: AgentStep[]; seconds?: number }
 
 /** What a question is about: ids and members only, the server writes the context for the agent. */
 interface Topic { chart: Chart | null; drill: Step[]; member?: string }
@@ -33,6 +33,7 @@ interface Props {
 export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, filters, chart, drill, onClearChart, onOpenDashboard }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
+  const [steps, setSteps] = useState<AgentStep[]>([]);
   const [sessionId] = useState(() => crypto.randomUUID());
   const list = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -51,20 +52,28 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
     const last = box?.lastElementChild as HTMLElement | null | undefined;
     if (!box || !last || messages.length === 0) return;
     box.scrollTop = last.querySelector(".draft-link") ? box.scrollHeight : last.offsetTop - box.offsetTop - 16;
-  }, [messages, busy]);
+  }, [messages, busy, steps.length]);
 
   async function ask(question: string, about: Topic = { chart, drill }) {
     if (!question.trim() || busy) return;
     setMessages((ms) => [...ms, { role: "user", text: question }]);
     setText("");
     onBusy(true);
+    setSteps([]);
+    const start = Date.now();
+    const seen: AgentStep[] = [];
     try {
-      const answer = await api.ask({ question, session_id: sessionId, dashboard, filters, chart: about.chart?.id, drill: about.drill, member: about.member });
-      setMessages((ms) => [...ms, { role: "model", text: answer.text, answer }]);
+      const answer = await api.askStream({ question, session_id: sessionId, dashboard, filters, chart: about.chart?.id, drill: about.drill, member: about.member }, (s) => {
+        seen.push(s);
+        setSteps([...seen]);
+      });
+      const seconds = Math.round((Date.now() - start) / 1000);
+      setMessages((ms) => [...ms, { role: "model", text: answer.text, answer, steps: seen, seconds }]);
     } catch (e) {
-      setMessages((ms) => [...ms, { role: "model", text: (e as Error).message, error: true }]);
+      setMessages((ms) => [...ms, { role: "model", text: (e as Error).message, error: true, steps: seen }]);
     } finally {
       onBusy(false);
+      setSteps([]);
     }
   }
 
@@ -121,9 +130,15 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
               <button key={id} className="chip draft-link" onClick={(e) => onOpenDashboard(id, e.currentTarget)}>{m.answer!.drafts!.length > 1 ? `Open the draft: ${id.replaceAll("_", " ")}` : "Open the draft"}</button>
             ))}
             {m.answer && (m.answer.queries.length > 0 || !!m.answer.terms?.length) && <Provenance answer={m.answer} model={model} withTerm={info.explained ?? []} />}
+            {m.steps && m.steps.length > 0 && (
+              <details className="steps-done">
+                <summary>How the agents got here · {m.steps.length} {m.steps.length === 1 ? "step" : "steps"}{m.seconds !== undefined && ` · ${m.seconds} s`}</summary>
+                <Steps steps={m.steps} />
+              </details>
+            )}
           </div>
         ))}
-        {busy && <Steps session={sessionId} />}
+        {busy && <Working steps={steps} />}
       </div>
       <div className="suggestions">
         {suggestions.map((s) => (
@@ -140,23 +155,6 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
 }
 
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/** What the agents are doing, while the person waits. */
-function Steps({ session }: { session: string }) {
-  const [steps, setSteps] = useState<string[]>([]);
-  useEffect(() => {
-    let live = true;
-    const read = () => api.steps(session).then((s) => { if (live) setSteps(s); }, () => {}); // a missed read is not worth an error
-    const timer = setInterval(read, 900);
-    return () => { live = false; clearInterval(timer); };
-  }, [session]);
-  return (
-    <ol className="steps" aria-label="What the agent is doing">
-      {steps.map((s, i) => <li key={s} className={i < steps.length - 1 ? "done" : "now"}>{s}</li>)}
-      {!steps.length && <li className="now">Reading your question</li>}
-    </ol>
-  );
-}
 
 /** One label per answer; "See the SQL" tells who wrote each query. */
 function Trust({ delegated }: { delegated?: boolean }) {
@@ -260,4 +258,38 @@ function formatBytes(n: number): string {
   if (n >= 2 ** 30) return `${(n / 2 ** 30).toFixed(2)} GB`;
   if (n >= 2 ** 20) return `${(n / 2 ** 20).toFixed(0)} MB`;
   return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+const AGENT_NAMES: Record<string, string> = { analyst: "Analyst", explorer: "Explorer", designer: "Designer" };
+
+function Steps({ steps, live = false }: { steps: AgentStep[]; live?: boolean }) {
+  return (
+    <ol className="steps">
+      {steps.map((s, i) => (
+        <li key={i} className={live && i === steps.length - 1 ? "step current" : "step"}>
+          <span className={`step-agent ${s.agent}`}>{AGENT_NAMES[s.agent] ?? s.agent}</span>
+          <span>{s.text}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** While the agents work: what they did so far, and a clock, so a long answer never looks stuck. */
+function Working({ steps }: { steps: AgentStep[] }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setSeconds((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <div className="working" role="status">
+      <p className="working-head">
+        <span className="spinner" aria-hidden="true" />
+        {steps.length === 0 ? "The analyst is reading the question" : "Working"}<span aria-hidden="true"> · {seconds} s</span>
+      </p>
+      {steps.length > 0 && <Steps steps={steps} live />}
+      {steps.length > 0 && <p className="muted small">Then the analyst writes the answer.</p>}
+    </div>
+  );
 }
