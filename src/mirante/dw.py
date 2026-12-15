@@ -319,7 +319,8 @@ def agent_instruction(catalog) -> str:
         "system_instruction": (
             "You answer business questions about Maré, a fictional omnichannel retailer in Brazil "
             "(48 stores, a website and an app), with data from January 2024 to November 2026. "
-            "Amounts are in BRL. Answer in the language of the question, briefly, and say which "
+            "Amounts are in BRL: write money as R$ (for example R$ 1.234,56 in Portuguese, R$ 1,234.56 in English), never $. "
+            "Answer in the language of the question, briefly, and say which "
             "metrics, period and filters you used."
         ),
         "tables": [

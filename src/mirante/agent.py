@@ -178,25 +178,43 @@ def pin_data_agent(name: str):
     return before
 
 
+def _sql_in(node: Any) -> list[str]:
+    """Every generated SQL in a data agent step, wherever the API nests it."""
+    found: list[str] = []
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k in ("generatedSql", "generated_sql") and isinstance(v, str) and v.strip():
+                found.append(v)
+            else:
+                found += _sql_in(v)
+    elif isinstance(node, list):
+        for v in node:
+            found += _sql_in(v)
+    return found
+
+
 def record_data_agent(
     tool: BaseTool, args: dict[str, Any], tool_context: ToolContext, tool_response: Any
 ) -> None:
     if tool.name != "ask_data_agent" or not isinstance(tool_response, dict):
         return
-    sql, columns, rows = "", [], []
+    queries: list[tuple[str, list, list]] = []  # (sql, columns, rows) in the order they ran
     for step in tool_response.get("response") or []:
         if not isinstance(step, dict):
             continue
-        sql = (step.get("data") or {}).get("generatedSql") or sql
+        for sql in _sql_in(step):
+            if not queries or queries[-1][0] != sql:
+                queries.append((sql, [], []))
         got = step.get("Data Retrieved")
-        if isinstance(got, dict):  # it can also be a plain text note
-            columns, rows = got.get("headers") or [], got.get("rows") or []
-    if sql:
+        if isinstance(got, dict) and queries:  # it can also be a plain text note
+            queries[-1] = (queries[-1][0], got.get("headers") or [], got.get("rows") or [])
+    for sql, columns, rows in queries:
         res = QueryResult(
             model=DATA_AGENT_MODEL, columns=columns, rows=rows, sql=sql, source="bigquery", bytes_processed=0
         )
         _record(tool_context, res, delegated=True)
-    return
+    if not queries:  # still exploratory, even when the agent shows no SQL
+        tool_context.state["delegated"] = True
 
 
 def _steps_key(callback_context: Any) -> str:

@@ -234,3 +234,23 @@ async def test_old_sessions_are_dropped(catalog, monkeypatch):
     await agents.ask("q2", session_id="s2")
     gone = await agents.sessions.get_session(app_name="mirante", user_id="workshop", session_id="s1")
     assert gone is None
+
+
+def test_record_finds_every_sql_wherever_it_is_nested():
+    from types import SimpleNamespace
+
+    class T:
+        name = "ask_data_agent"
+
+    ctx = SimpleNamespace(state={})
+    resp = {
+        "response": [
+            {"data": {"query": {"generatedSql": "SELECT 1"}}},
+            {"Data Retrieved": {"headers": ["a"], "rows": [[1]]}},
+            {"data": {"generatedSql": "SELECT 2"}},
+            {"Data Retrieved": "Intermediate result omitted"},
+        ]
+    }
+    record_data_agent(T(), {}, ctx, resp)  # type: ignore[arg-type]
+    assert [q["sql"] for q in ctx.state["queries"]] == ["SELECT 1", "SELECT 2"]
+    assert ctx.state["queries"][0]["rows"] == [[1]] and ctx.state["delegated"]

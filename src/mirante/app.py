@@ -173,7 +173,7 @@ def create_app(
             hint = (
                 "MIRANTE_DATA_AGENT"
                 if body.engine == "bigquery"
-                else "GEMINI_API_KEY and MIRANTE_AGENT_MODEL"
+                else "MIRANTE_AGENT_MODEL and a Gemini API key (GEMINI_API_KEY) or Vertex AI (GOOGLE_GENAI_USE_VERTEXAI=true)"
             )
             raise HTTPException(503, f"this agent is off: set {hint}, then restart")
         try:

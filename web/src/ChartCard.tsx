@@ -16,13 +16,19 @@ export function ChartCard({ dashboard, chart, model, filters, onAsk }: Props) {
   const [res, setRes] = useState<QueryResult | null>(null);
   const [error, setError] = useState("");
   const [view, setView] = useState<"chart" | "table" | "sql">("chart");
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let live = true;
     setError("");
+    setLoading(true); // the old numbers stay, dimmed, until the new ones arrive
     api.chart(dashboard, chart.id, filters).then(
-      (r) => live && setRes(r),
-      (e: Error) => live && setError(e.message),
+      (r) => {
+        if (live) { setRes(r); setLoading(false); }
+      },
+      (e: Error) => {
+        if (live) { setError(e.message); setLoading(false); }
+      },
     );
     return () => {
       live = false;
@@ -36,7 +42,7 @@ export function ChartCard({ dashboard, chart, model, filters, onAsk }: Props) {
 
   const canToggle = chart.type === "bar" || chart.type === "line";
   return (
-    <section className="card" style={{ gridColumn: `span ${chart.width}` }} aria-busy={!res && !error}>
+    <section className={loading && res ? "card refreshing" : "card"} style={{ gridColumn: `span ${chart.width}` }} aria-busy={loading}>
       {chart.type !== "kpi" && (
         <header className="card-head">
           <h2>{chart.title}</h2>
