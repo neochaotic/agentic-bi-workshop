@@ -375,3 +375,28 @@ async def test_the_agent_is_told_when_the_limit_may_have_cut_rows(catalog):
 
 def test_the_agent_knows_the_last_returns_are_incomplete(catalog):
     assert "Never read the fall in November 2026 as an improvement" in catalog.describe()
+
+
+async def test_two_questions_at_once_in_one_chat_keep_their_own_sources(catalog):
+    import asyncio
+
+    class Slow(Script):
+        async def generate_content_async(self, llm_request, stream=False):
+            await asyncio.sleep(0.01)
+            async for r in super().generate_content_async(llm_request, stream):
+                yield r
+
+    llm = Slow(
+        steps={
+            "analyst": [
+                call("query_metrics", metrics=["net_revenue"], dimensions=["category"]),
+                text("by category"),
+                call("query_metrics", metrics=["orders"], dimensions=["channel"]),
+                text("by channel"),
+            ]
+        }
+    )
+    agents = Agents(llm, catalog)
+    first, second = await asyncio.gather(agents.ask("a", session_id="c1"), agents.ask("b", session_id="c1"))
+    assert [q.columns for q in first.queries] == [["category", "net_revenue"]]
+    assert [q.columns for q in second.queries] == [["channel", "orders"]]

@@ -25,14 +25,15 @@ export function tidy(res: QueryResult, dimensions: number): QueryResult {
   return rows.length === res.rows.length ? res : { ...res, rows };
 }
 
-export function buildOption(chart: Chart, model: Model, res: QueryResult, colors: Colors) {
+export function buildOption(chart: Chart, model: Model, res: QueryResult, colors: Colors, small = false) {
   const metrics = res.columns.slice(1);
   const categories = res.rows.map((r) => String(r[0] ?? "(none)"));
   const horizontal = chart.type === "bar";
   const valueAxis = {
     type: "value" as const,
-    splitNumber: horizontal ? 3 : 5,
+    splitNumber: small ? 2 : horizontal ? 3 : 5,
     axisLabel: {
+      hideOverlap: true,
       color: colors.text,
       formatter: (v: number) => formatAxis(v, model.metrics[metrics[0]]?.format),
     },
@@ -42,14 +43,15 @@ export function buildOption(chart: Chart, model: Model, res: QueryResult, colors
     type: "category" as const,
     data: horizontal ? [...categories].reverse() : categories,
     // bars: every category gets its label; lines (time): skip labels that would overlap
-    axisLabel: horizontal ? { color: colors.text, interval: 0, width: 160, overflow: "truncate" as const } : { color: colors.text, hideOverlap: true },
+    axisLabel: horizontal ? { color: colors.text, interval: 0, width: small ? 96 : 160, overflow: "truncate" as const } : { color: colors.text, hideOverlap: true },
     axisLine: { lineStyle: { color: colors.border } },
     axisTick: { show: false },
   };
   return {
     color: colors.series,
     textStyle: { fontFamily: colors.font },
-    grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
+    legend: metrics.length > 1 ? { top: 0, left: 0, itemHeight: 8, textStyle: { color: colors.text } } : undefined,
+    grid: { left: 8, right: 16, top: metrics.length > 1 ? 36 : 16, bottom: 8, containLabel: true },
     tooltip: {
       trigger: "axis" as const,
       valueFormatter: (v: number) => formatValue(v, model.metrics[metrics[0]]?.format),

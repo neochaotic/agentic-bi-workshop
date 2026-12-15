@@ -35,7 +35,7 @@ export function AnswerChart({ answer, model }: { answer: Answer; model: Model })
   const chart = useMemo(() => chartOf(answer, model), [answer, model]);
   const title = chart ? `${chart.res.columns.slice(1).map((m) => model.metrics[m].label).join(", ")} by ${model.dimensions[chart.by].label.toLowerCase()}` : "";
   const option = useMemo(
-    () => chart && buildOption({ id: "answer", title, type: chart.type, width: 12, metrics: chart.res.columns.slice(1), dimensions: [chart.by] }, model, chart.res, themeColors()),
+    () => chart && buildOption({ id: "answer", title, type: chart.type, width: 12, metrics: chart.res.columns.slice(1), dimensions: [chart.by] }, model, chart.res, themeColors(), true),
     [chart, title, model],
   );
   if (!chart || !option) return null;

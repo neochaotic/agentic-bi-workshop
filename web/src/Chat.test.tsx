@@ -76,7 +76,7 @@ it("sends a question from a card with what it is about, as ids and members", asy
   expect(screen.getByText("How much?")).toBeTruthy(); // a question with {member} needs a click, so it is not offered here
   act(() => ref.current!.ask("Why?", { chart, drill, member: "2026-08" }));
   await screen.findByText("ok");
-  expect(sent).toHaveBeenLastCalledWith(expect.objectContaining({ question: "Why?", dashboard: "sales", chart: "margin", drill, member: "2026-08", filters: { year: ["2026"] } }), expect.any(Function));
+  expect(sent).toHaveBeenLastCalledWith(expect.objectContaining({ question: "Why?", dashboard: "sales", chart: "margin", drill, member: "2026-08", filters: { year: ["2026"] } }), expect.any(Function), expect.any(AbortSignal));
 });
 
 it("shows each step while the agents work, then keeps them under the answer", async () => {
@@ -97,4 +97,13 @@ it("shows each step while the agents work, then keeps them under the answer", as
 it("reads server-sent events", () => {
   expect(parseEvent('event: step\ndata: {"text":"x"}')).toEqual({ kind: "step", data: { text: "x" } });
   expect(parseEvent(": still working")).toBeNull();
+});
+
+it("stops a question that takes too long, and lets the person ask again", async () => {
+  vi.spyOn(api, "askStream").mockImplementation((_b, _s, signal) => new Promise((_, reject) => signal!.addEventListener("abort", () => reject(new Error("aborted")))));
+  chat();
+  fireEvent.click(screen.getByText("How much?"));
+  fireEvent.click(await screen.findByText("Stop"));
+  expect((await screen.findByText("Stopped.")).closest(".bubble")!.className).not.toContain("error");
+  expect((screen.getByText("Send") as HTMLButtonElement).disabled).toBe(false);
 });

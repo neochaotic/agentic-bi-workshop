@@ -67,7 +67,7 @@ it("opens a menu for the bar, splits it, and goes back by the path", async () =>
   expect(screen.queryByRole("dialog")).toBeNull();
 
   fireEvent.click(await screen.findByRole("button", { name: /Margin by category, Home, by store/ }));
-  expect(screen.getByRole("dialog", { name: "Store Recife, 10%" })).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: "Store Recife, 10.0%" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /by store$/ })).toBeNull(); // where we are
   expect(screen.getByRole("button", { name: "See Recife by month" })).toBeTruthy();
   expect(screen.getByText("What explains the Gross margin % of Home, Recife?")).toBeTruthy();

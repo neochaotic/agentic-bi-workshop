@@ -217,3 +217,46 @@ def test_the_browser_gets_dashboard_starters_and_time_dimensions(client):
         m["starters"]
     ) == 4
     assert m["dimensions"]["month"]["time"] and not m["dimensions"]["store"]["time"]
+
+
+def test_a_model_failure_reads_as_one_sentence():
+    from mirante.app import plain_error
+
+    assert "busy" in plain_error(Exception("429 RESOURCE_EXHAUSTED. {'error': {'code': 429}}"))
+    assert plain_error(Exception("400 INVALID. {'error': 1}")) == "400 INVALID"
+
+
+async def test_a_new_question_drops_the_one_that_lost_its_connection(catalog):
+    import asyncio
+
+    import httpx
+
+    from mirante.agent import Answer
+
+    dropped = []
+
+    class Hanging(FakeAgents):
+        async def ask(self, question, *_, on_step=None, **__):
+            on_step({"agent": "analyst", "tool": "t", "text": question})
+            if question == "stuck":
+                try:
+                    await asyncio.sleep(30)
+                except asyncio.CancelledError:
+                    dropped.append(question)
+                    raise
+            return Answer(text=question, model="fake", queries=[])
+
+    app = create_app(catalog, Hanging(), None)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app), base_url="http://localhost:8080", headers={"X-Mirante": "1"}
+    ) as c:
+
+        def send(q, chat):
+            return asyncio.create_task(c.post("/api/ask/stream", json={"question": q, "session_id": chat}))
+
+        stuck = send("stuck", "c1")
+        await asyncio.sleep(0.2)
+        assert "other" in (await send("other", "c2")).text and not dropped  # another chat is left alone
+        assert "again" in (await send("again", "c1")).text
+        assert dropped == ["stuck"]
+        stuck.cancel()

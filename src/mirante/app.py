@@ -215,6 +215,8 @@ def create_app(
     async def ask(body: AskBody) -> Answer:
         return await run(body, screen_context(catalog, body))
 
+    streaming: dict[str, asyncio.Task] = {}  # the question each chat is waiting for
+
     @app.post("/api/ask/stream")
     async def ask_stream(body: AskBody):
         """The same answer as server-sent events: a `step` for each tool call while
@@ -234,7 +236,12 @@ def create_app(
                 queue.put_nowait(("error", {"detail": str(e)}))
 
         async def events():
-            task = asyncio.create_task(work())
+            # a chat asks one thing at a time: if the last question is still running, its
+            # connection was lost and nobody waits for it
+            key = f"{body.engine}-{body.session_id}"
+            if last := streaming.pop(key, None):
+                last.cancel()
+            task = streaming[key] = asyncio.create_task(work())
             try:
                 while True:
                     try:
@@ -246,8 +253,9 @@ def create_app(
                     if kind != "step":
                         return
             finally:
-                if not task.done():
-                    task.cancel()
+                task.cancel()  # no effect when it is done
+                if streaming.get(key) is task:
+                    del streaming[key]
 
         return StreamingResponse(
             events(),
@@ -268,7 +276,7 @@ def create_app(
             )
         except Exception as e:  # noqa: BLE001 - report any model failure to the screen
             log.warning("⚠️ question failed after %.1f s: %s", time.monotonic() - start, str(e)[:300])
-            raise HTTPException(502, str(e)) from None
+            raise HTTPException(502, plain_error(e)) from None
         log.info(
             "💬 question answered in %.1f s (%s)", time.monotonic() - start, who_answered(body.engine, answer)
         )
@@ -302,6 +310,14 @@ def who_answered(engine: str, answer: Answer) -> str:
     if answer.drafts:
         who.append("designer")
     return " + ".join(who)
+
+
+def plain_error(e: Exception) -> str:
+    """A model failure in one sentence for the chat; the log has the rest."""
+    text = str(e)
+    if "RESOURCE_EXHAUSTED" in text or text.startswith("429"):
+        return "The model is busy now. Wait a few seconds and ask again."
+    return text.split(". {")[0][:300] or type(e).__name__
 
 
 def screen_context(catalog: Catalog, b: AskBody) -> str:

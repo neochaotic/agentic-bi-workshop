@@ -3,6 +3,7 @@ import { api, type Answer, type Chart, type Filters, type Info, type Model, type
 import { AnswerChart } from "./AnswerChart";
 import { Terms } from "./Terms";
 import { chartQuestions } from "./drill";
+import { formatValue } from "./format";
 
 interface Message { role: "user" | "model"; text: string; answer?: Answer; error?: boolean; steps?: AgentStep[]; seconds?: number }
 
@@ -35,6 +36,7 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
   const [text, setText] = useState("");
   const [steps, setSteps] = useState<AgentStep[]>([]);
   const [sessionId] = useState(() => crypto.randomUUID());
+  const stop = useRef<AbortController>(null);
   const list = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -62,15 +64,16 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
     setSteps([]);
     const start = Date.now();
     const seen: AgentStep[] = [];
+    const asked = (stop.current = new AbortController());
     try {
       const answer = await api.askStream({ question, session_id: sessionId, dashboard, filters, chart: about.chart?.id, drill: about.drill, member: about.member }, (s) => {
         seen.push(s);
         setSteps([...seen]);
-      });
+      }, asked.signal);
       const seconds = Math.round((Date.now() - start) / 1000);
-      setMessages((ms) => [...ms, { role: "model", text: answer.text, answer, steps: seen, seconds }]);
+      setMessages((ms) => [...ms, { role: "model", text: answer.text || "The agent wrote no answer. Ask again.", answer, steps: seen, seconds }]);
     } catch (e) {
-      setMessages((ms) => [...ms, { role: "model", text: (e as Error).message, error: true, steps: seen }]);
+      setMessages((ms) => [...ms, { role: "model", text: asked.signal.aborted ? "Stopped." : (e as Error).message, error: !asked.signal.aborted, steps: seen }]);
     } finally {
       onBusy(false);
       setSteps([]);
@@ -138,7 +141,7 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
             )}
           </div>
         ))}
-        {busy && <Working steps={steps} />}
+        {busy && <Working steps={steps} onStop={() => stop.current?.abort()} />}
       </div>
       <div className="suggestions">
         {suggestions.map((s) => (
@@ -177,12 +180,12 @@ function Provenance({ answer, model, withTerm }: { answer: Answer; model: Model;
         <summary>See the SQL ({answer.queries.length} {answer.queries.length === 1 ? "query" : "queries"})</summary>
         <button className="link open-wide" onClick={() => setWide(true)}>Open in a wide view</button>
         <ol className="queries">
-          {answer.queries.map((q, i) => <QueryCard key={i} q={q} n={i + 1} />)}
+          {answer.queries.map((q, i) => <QueryCard key={i} q={q} n={i + 1} model={model} />)}
         </ol>
       </details>}
       {wide && (
-        <div className="overlay" role="dialog" aria-modal="true" aria-label="The SQL behind this answer" onClick={() => setWide(false)}>
-          <div className="overlay-panel" onClick={(e) => e.stopPropagation()}>
+        <dialog className="overlay overlay-panel" aria-label="The SQL behind this answer" ref={openModal} onClose={() => setWide(false)}
+          onClick={(e) => { if (e.target === e.currentTarget) setWide(false); }}>
             <header className="overlay-head">
               <h2>The SQL behind this answer</h2>
               <button className="ghost" onClick={() => setWide(false)} autoFocus>Close</button>
@@ -193,20 +196,21 @@ function Provenance({ answer, model, withTerm }: { answer: Answer; model: Model;
               from a verified query it reused when the question matched one.
             </p>
             <ol className="queries wide">
-              {answer.queries.map((q, i) => <QueryCard key={i} q={q} n={i + 1} open />)}
+              {answer.queries.map((q, i) => <QueryCard key={i} q={q} n={i + 1} model={model} open />)}
             </ol>
-          </div>
-        </div>
+        </dialog>
       )}
       <span className="muted small">{answer.model}</span>
     </div>
   );
 }
 
-function QueryCard({ q, n, open = false }: { q: QueryResult; n: number; open?: boolean }) {
+function QueryCard({ q, n, model, open = false }: { q: QueryResult; n: number; model: Model; open?: boolean }) {
   const [rows, setRows] = useState(open);
   const [copied, setCopied] = useState(false);
   const agent = q.model === "bigquery-data-agent";
+  const name = (c: string) => (agent ? c : model.metrics[c]?.label ?? model.dimensions[c]?.label ?? c);
+  const show = (v: unknown, c: string) => (v === null ? "∅" : !agent && model.metrics[c] ? formatValue(v, model.metrics[c].format) : String(v));
   const copy = () => {
     void navigator.clipboard?.writeText(q.sql).then(() => {
       setCopied(true);
@@ -240,10 +244,10 @@ function QueryCard({ q, n, open = false }: { q: QueryResult; n: number; open?: b
       {rows && (
         <div className="query-rows">
           <table>
-            <thead><tr>{q.columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+            <thead><tr>{q.columns.map((c) => <th key={c}>{name(c)}</th>)}</tr></thead>
             <tbody>
               {q.rows.slice(0, 10).map((r, i) => (
-                <tr key={i}>{r.map((v, j) => <td key={j}>{v === null ? "∅" : String(v)}</td>)}</tr>
+                <tr key={i}>{r.map((v, j) => <td key={j}>{show(v, q.columns[j])}</td>)}</tr>
               ))}
             </tbody>
           </table>
@@ -259,6 +263,9 @@ function formatBytes(n: number): string {
   if (n >= 2 ** 20) return `${(n / 2 ** 20).toFixed(0)} MB`;
   return `${Math.max(1, Math.round(n / 1024))} KB`;
 }
+
+/** A real modal: Escape closes it and Tab stays inside. */
+const openModal = (el: HTMLDialogElement | null) => { if (el && !el.open) el.showModal(); };
 
 const AGENT_NAMES: Record<string, string> = { analyst: "Analyst", explorer: "Explorer", designer: "Designer" };
 
@@ -276,7 +283,7 @@ function Steps({ steps, live = false }: { steps: AgentStep[]; live?: boolean }) 
 }
 
 /** While the agents work: what they did so far, and a clock, so a long answer never looks stuck. */
-function Working({ steps }: { steps: AgentStep[] }) {
+function Working({ steps, onStop }: { steps: AgentStep[]; onStop: () => void }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setSeconds((n) => n + 1), 1000);
@@ -287,6 +294,7 @@ function Working({ steps }: { steps: AgentStep[] }) {
       <p className="working-head">
         <span className="spinner" aria-hidden="true" />
         {steps.length === 0 ? "The analyst is reading the question" : "Working"}<span aria-hidden="true"> · {seconds} s</span>
+        <button className="link stop" onClick={onStop}>Stop</button>
       </p>
       {steps.length > 0 && <Steps steps={steps} live />}
       {steps.length > 0 && <p className="muted small">Then the analyst writes the answer.</p>}

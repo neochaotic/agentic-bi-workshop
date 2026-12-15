@@ -22,6 +22,7 @@ from collections import OrderedDict
 from collections.abc import Callable
 from importlib.resources import files
 from typing import Any, Literal
+from weakref import WeakValueDictionary
 
 from google.adk.agents import LlmAgent
 from google.adk.agents.context_cache_config import ContextCacheConfig
@@ -385,6 +386,8 @@ class Agents:
         )
         self.sessions = InMemorySessionService()
         self._recent: OrderedDict[tuple[str, str], None] = OrderedDict()
+        # one question at a time per chat; an unused lock goes away by itself
+        self._locks: WeakValueDictionary[tuple[str, str], asyncio.Lock] = WeakValueDictionary()
         self.runners = {"semantic": self._runner(self._app(APP, self.analyst))}
         if explorer is not None:
             # the API's "bigquery" engine talks to its own explorer, as a root agent
@@ -432,6 +435,20 @@ class Agents:
         runner = self.runners.get(engine)
         if runner is None:
             raise ValueError(f"engine {engine} is not configured")
+        # the sources of an answer live in the session: two questions at once would mix them
+        lock = self._locks.setdefault((runner.app_name, session_id), asyncio.Lock())
+        async with lock:
+            return await self._answer(runner, question, context, session_id, engine, on_step)
+
+    async def _answer(
+        self,
+        runner: Runner,
+        question: str,
+        context: str,
+        session_id: str,
+        engine: Engine,
+        on_step: Step | None,
+    ) -> Answer:
         await self._keep(runner.app_name, session_id)
         text = f"Context (what I am looking at): {context}\n\nQuestion: {question}" if context else question
         final = ""

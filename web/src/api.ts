@@ -81,17 +81,20 @@ export const api = {
   values: (dimension: string) => call<unknown[]>(`/api/dimensions/${encodeURIComponent(dimension)}/values`),
   ask: (body: AskBody) => call<Answer>("/api/ask", post(body)),
   /** The same answer, with a step for each tool call while the agents work. */
-  askStream: async (body: AskBody, onStep: (s: AgentStep) => void): Promise<Answer> => {
-    const res = await fetch("/api/ask/stream", post(body));
+  askStream: async (body: AskBody, onStep: (s: AgentStep) => void, signal?: AbortSignal): Promise<Answer> => {
+    const lost = (e: unknown) => {
+      throw signal?.aborted ? e : new Error("The connection dropped. Ask again.");
+    };
+    const res = await fetch("/api/ask/stream", { ...post(body), signal }).catch(lost);
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail ?? `HTTP ${res.status}`);
+      throw new Error(err.detail ?? `The app did not answer (HTTP ${res.status}). Wait a few seconds and ask again.`);
     }
     if (!res.body) return api.ask(body);
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
     for (;;) {
-      const { value, done } = await reader.read();
+      const { value, done } = await reader.read().catch(lost);
       if (done) break;
       buffer += value;
       let end: number;
@@ -104,7 +107,7 @@ export const api = {
         else if (event.kind === "error") throw new Error((event.data as { detail?: string }).detail ?? "the agent failed");
       }
     }
-    throw new Error("the answer was cut off: ask again");
+    throw new Error("The answer was cut off. Ask again.");
   },
 };
 

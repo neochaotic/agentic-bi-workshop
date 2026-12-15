@@ -118,7 +118,7 @@ export function App() {
               <span><strong>Draft</strong> written by the designer agent. Review the charts, then publish it or throw it away.</span>
               <span className="draft-actions">
                 <button className="accent" onClick={() => void review("publish")}>Publish</button>
-                <button className="link" onClick={() => void review("discard")}>Discard</button>
+                <button className="link" onClick={() => { if (window.confirm("Throw away this draft? It cannot be undone.")) void review("discard"); }}>Discard</button>
               </span>
             </div>
           )}
