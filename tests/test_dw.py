@@ -156,3 +156,31 @@ def test_glossary_examples_do_not_give_away_the_stories():
 def test_every_domain_has_an_owner_and_no_email():
     for cid, c in dw.glossary()["categories"].items():
         assert c["owner"] and "@" not in c["owner"], cid
+
+
+def test_aspects_wait_for_a_new_glossary_to_reach_the_catalog(monkeypatch):
+    from google.api_core.exceptions import NotFound, PermissionDenied
+
+    from mirante import dw
+
+    monkeypatch.setattr(dw.time, "sleep", lambda _s: None)
+    answers = [PermissionDenied("not yet"), NotFound("not yet"), None]
+
+    class Catalog:
+        calls = 0
+
+        def update_entry(self, request):
+            Catalog.calls += 1
+            if (a := answers.pop(0)) is not None:
+                raise a
+
+    dw._set_aspects(Catalog(), "projects/1/entries/g", {"k": {"content": "x"}})
+    assert Catalog.calls == 3
+
+    answers[:] = [NotFound("no table")]
+    try:
+        dw._set_aspects(Catalog(), "projects/1/entries/t", {"k": {}}, glossary=False)
+    except NotFound:
+        pass
+    else:
+        raise AssertionError("a table that is not there is not waited for")

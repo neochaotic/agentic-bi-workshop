@@ -437,16 +437,30 @@ def table_overview(name: str, sch: dict, spec: dict, models: dict) -> str:
     return "".join(parts)
 
 
-def _set_aspects(catalog, entry: str, aspects: dict[str, dict]) -> None:
+def _set_aspects(
+    catalog, entry: str, aspects: dict[str, dict], wait: float = 300, glossary: bool = True
+) -> None:
+    """Writes aspects on a catalog entry. A glossary, category or term that was just created
+    takes a minute or two to show up as an entry, and until then the catalog answers 403 or 404."""
+    from google.api_core.exceptions import NotFound, PermissionDenied
     from google.cloud import dataplex_v1 as dp
 
-    catalog.update_entry(
-        request=dp.UpdateEntryRequest(
-            entry=dp.Entry(name=entry, aspects={k: dp.Aspect(data=v) for k, v in aspects.items()}),
-            update_mask={"paths": ["aspects"]},
-            aspect_keys=list(aspects),
-        )
+    request = dp.UpdateEntryRequest(
+        entry=dp.Entry(name=entry, aspects={k: dp.Aspect(data=v) for k, v in aspects.items()}),
+        update_mask={"paths": ["aspects"]},
+        aspect_keys=list(aspects),
     )
+    deadline = time.monotonic() + (wait if glossary else 0)
+    pause = 5.0
+    while True:
+        try:
+            catalog.update_entry(request=request)
+            return
+        except NotFound, PermissionDenied:
+            if time.monotonic() + pause > deadline:
+                raise
+            time.sleep(pause)
+            pause = min(pause * 1.5, 30)
 
 
 def write_overviews(s: Settings, number: str, gname: str, spec: dict) -> None:
@@ -482,6 +496,7 @@ def write_overviews(s: Settings, number: str, gname: str, spec: dict) -> None:
             aspects[f"{number}.global.{RULE_TYPE_ID}"] = {"metrics": rule}
             ruled += 1
         jobs.append((f"{terms_group}/{gname}/terms/{tid}", aspects))
+    log("  writing overviews (a new glossary takes a minute or two to reach the catalog)")
     with ThreadPoolExecutor(max_workers=8) as pool:
         list(pool.map(lambda j: _set_aspects(catalog, *j), jobs))
     log(f"  overviews on the glossary, {len(spec['categories'])} categories and {len(spec['terms'])} terms")
@@ -493,7 +508,7 @@ def write_overviews(s: Settings, number: str, gname: str, spec: dict) -> None:
     def table(name: str) -> bool:
         entry = f"{group}/bigquery.googleapis.com/projects/{s.project}/datasets/{s.dataset}/tables/{name}"
         try:
-            _set_aspects(catalog, entry, overview(table_overview(name, sch, spec, models)))
+            _set_aspects(catalog, entry, overview(table_overview(name, sch, spec, models)), glossary=False)
             return True
         except NotFound:
             log(f"  {name}: not in Knowledge Catalog yet (run Task 9 first, or again in a minute)")
