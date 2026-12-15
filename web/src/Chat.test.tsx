@@ -127,3 +127,16 @@ it("stops a question that takes too long, and lets the person ask again", async 
   expect((await screen.findByText("Stopped.")).closest(".bubble")!.className).not.toContain("error");
   expect((screen.getByText("Send") as HTMLButtonElement).disabled).toBe(false);
 });
+
+it("opens a new draft as a tab by itself, once, and keeps its button", async () => {
+  vi.spyOn(api, "askStream").mockResolvedValue({ text: "done", model: "fake", queries: [], drafts: ["returns"] });
+  const opened = vi.fn();
+  render(
+    <Chat info={{ source: "sample", agent: true, agent_model: "fake", data_agent: true }} questions={["Build it"]} model={{ metrics: {}, dimensions: {}, questions: [] }}
+      dashboard="sales" filters={{}} chart={null} drill={[]} busy={false} onBusy={() => {}} onAsked={() => {}} onClearChart={() => {}} onOpenDashboard={opened} />,
+  );
+  fireEvent.click(screen.getByText("Build it"));
+  await screen.findByText("done");
+  expect(opened).toHaveBeenCalledTimes(1);
+  expect(opened).toHaveBeenLastCalledWith("returns", screen.getByText("Open the draft"));
+});

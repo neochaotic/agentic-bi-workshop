@@ -215,6 +215,27 @@ async def test_designer_drafts_a_dashboard_for_the_analyst(catalog, tmp_path):
     assert "charts[0].type" in errors[0]  # the designer saw what to fix
 
 
+async def test_designer_engine_skips_the_analyst_and_thinks_briefly(catalog, tmp_path):
+    from mirante.designer import Drafts
+
+    good = "title: Returns\nmodel: sales\ncharts:\n  - {id: a, type: bar, metrics: [return_rate], dimensions: [category]}\n"
+    llm = Script(
+        steps={  # Script names every non-explorer agent "analyst"; the prompt check below tells them apart
+            "analyst": [
+                call("save_draft", dashboard_id="returns_overview", dashboard_yaml=good),
+                text("Saved returns_overview."),
+            ]
+        }
+    )
+    agents = Agents(llm, catalog, drafts=Drafts(catalog, tmp_path, tmp_path / "drafts"))
+    ans = await agents.ask("a returns dashboard", engine="designer")
+    assert ans.drafts == ["returns_overview"] and ans.model == llm.model
+    assert all(
+        "You design dashboards" in str(r.config.system_instruction) for r in llm.seen
+    )  # no analyst call
+    assert llm.seen[0].config.thinking_config.thinking_level == "LOW"
+
+
 def test_each_agent_has_its_own_step_budget():
     from types import SimpleNamespace
 

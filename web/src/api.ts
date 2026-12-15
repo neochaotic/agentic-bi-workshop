@@ -49,7 +49,7 @@ export interface Term extends TermRef {
 }
 /** One thing the agents did while answering, in business words. */
 export interface AgentStep { agent: string; tool: string; text: string }
-export interface AskBody { question: string; session_id: string; dashboard: string; chart?: string; filters: Filters; drill: Step[]; member?: string }
+export interface AskBody { question: string; session_id: string; dashboard: string; chart?: string; filters: Filters; drill: Step[]; member?: string; engine?: "semantic" | "designer" }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);

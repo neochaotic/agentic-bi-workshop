@@ -44,7 +44,7 @@ class ChartResult(QueryResult):
 
 class AskBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    engine: Literal["semantic", "bigquery"] = "semantic"
+    engine: Literal["semantic", "bigquery", "designer"] = "semantic"
     question: str = Field(max_length=2000)
     # One ADK session per chat: the server keeps the conversation, the browser only names it.
     session_id: str = Field(default="default", pattern=r"^[A-Za-z0-9_-]{1,64}$")
@@ -202,7 +202,15 @@ def create_app(
         return values_cache[dim]
 
     def agent_on(body: AskBody) -> Agents:
-        if agents is None or (body.engine == "bigquery" and not agents.data_agent):
+        off = (
+            agents is None
+            or {
+                "semantic": False,
+                "bigquery": not agents.data_agent,
+                "designer": getattr(agents, "designer", None) is None,
+            }[body.engine]
+        )
+        if off:
             hint = (
                 "MIRANTE_DATA_AGENT"
                 if body.engine == "bigquery"
@@ -263,7 +271,7 @@ def create_app(
         return StreamingResponse(
             events(),
             media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+            headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
         )
 
     async def run(body: AskBody, context: str, on_step=None) -> Answer:
@@ -307,6 +315,8 @@ def who_answered(engine: str, answer: Answer) -> str:
     """For the terminal line: which agents took part, e.g. "analyst + designer"."""
     if engine == "bigquery":
         return "data agent"
+    if engine == "designer":
+        return "designer"
     who = ["analyst"]
     if answer.delegated:
         who.append("explorer")

@@ -77,6 +77,7 @@ async def test_mcp_tools_use_the_catalog(catalog):
 class FakeAgents:
     model_name = "fake"
     data_agent = True
+    designer = object()
 
     def __init__(self):
         self.calls = []

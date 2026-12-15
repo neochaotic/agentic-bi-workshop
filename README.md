@@ -26,6 +26,13 @@ src/mirante/semantic.py  name → SQL (one path, used by everything below)
 BigQuery                 dataset workshop_dw
 ```
 
+![Mirante BI architecture: the browser, three ADK agents on Cloud Run, the semantic layer, BigQuery, the BigQuery data agent and Knowledge Catalog](docs/architecture.png)
+
+The chat in the browser is only a window: the agents run on the server. The
+analyst answers with the official metrics, the explorer asks the BigQuery data
+agent when no metric answers, and the designer writes dashboard drafts that a
+person publishes.
+
 The diagrams (big picture, one question step by step, how the YAML reaches
 Google Cloud, the star schema) are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

@@ -8,7 +8,7 @@ import { formatValue } from "./format";
 interface Message { role: "user" | "model"; text: string; answer?: Answer; error?: boolean; steps?: AgentStep[]; seconds?: number }
 
 /** What a question is about: ids and members only, the server writes the context for the agent. */
-interface Topic { chart: Chart | null; drill: Step[]; member?: string }
+interface Topic { chart: Chart | null; drill: Step[]; member?: string; designer?: boolean }
 
 export interface ChatHandle {
   ask: (question: string, about: Topic) => void;
@@ -44,6 +44,7 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
   const list = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const fresh = useRef<string>(null); // a draft that just arrived: it opens as a tab by itself
   useImperativeHandle(ref, () => ({
     ask: (question, about) => {
       void ask(question, about);
@@ -60,6 +61,15 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
     box.scrollTop = last.querySelector(".draft-link") ? box.scrollHeight : last.offsetTop - box.offsetTop - 16;
   }, [messages, busy, steps.length]);
 
+  // A new draft opens as a tab, from its button, so the person sees where it went; the button stays to go back to it.
+  useEffect(() => {
+    const id = fresh.current;
+    const button = list.current?.lastElementChild?.querySelector<HTMLElement>(".draft-link");
+    if (!id || !button) return;
+    fresh.current = null;
+    onOpenDashboard(id, button);
+  }, [messages, onOpenDashboard]);
+
   async function ask(question: string, about: Topic = { chart, drill, member }) {
     if (!question.trim() || busy) return;
     onAsked();
@@ -71,11 +81,12 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
     const seen: AgentStep[] = [];
     const asked = (stop.current = new AbortController());
     try {
-      const answer = await api.askStream({ question, session_id: sessionId, dashboard, filters, chart: about.chart?.id, drill: about.drill, member: about.member }, (s) => {
+      const answer = await api.askStream({ question, session_id: sessionId, dashboard, filters, chart: about.chart?.id, drill: about.drill, member: about.member, ...(about.designer && { engine: "designer" as const }) }, (s) => {
         seen.push(s);
         setSteps([...seen]);
       }, asked.signal);
       const seconds = Math.round((Date.now() - start) / 1000);
+      fresh.current = answer.drafts?.[0] ?? null;
       setMessages((ms) => [...ms, { role: "model", text: answer.text || "The agent wrote no answer. Ask again.", answer, steps: seen, seconds }]);
     } catch (e) {
       setMessages((ms) => [...ms, { role: "model", text: asked.signal.aborted ? "Stopped." : (e as Error).message, error: !asked.signal.aborted, steps: seen }]);
@@ -122,7 +133,7 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
             <p className="muted small">The agent picks the metrics and draws the pages. You review and publish.</p>
             <div>
               {model.starters.map((s) => (
-                <button key={s.title} className="starter" title={s.ask} onClick={() => void ask(s.ask, { chart: null, drill: [] })}>
+                <button key={s.title} className="starter" title={s.ask} onClick={() => void ask(s.ask, { chart: null, drill: [], designer: true })}>
                   {s.title}
                 </button>
               ))}

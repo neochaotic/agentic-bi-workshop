@@ -119,7 +119,7 @@ within their free tiers for a lab. Part 8 deletes it all.
 | 15 | 🔹 build and deploy again | 2:30 |
 | 16 | start the proxy | 0:02 |
 | 17 | each answer | 0:35; the exploratory one 1:00 |
-| 18 | the designer writes a dashboard | about 0:40 |
+| 18 | the designer writes a dashboard | about 0:30 |
 | 19 | start the ADK dev UI; each answer | 0:03; 0:30 |
 | 19 | 🔹 grade the agents | 3:30 |
 | 20 | clean up, both blocks | 1:40 |
@@ -949,7 +949,7 @@ app's.
 
 ### Task 18. Ask the agent for a dashboard
 
-⏱ Task: 8 min · ⚙️ Commands: the designer takes 30 s to 2 min
+⏱ Task: 8 min · ⚙️ Commands: the designer takes about 20 to 40 s, or up to 2 min when the model is busy
 
 Reload the page. The empty chat offers four dashboards to build. Click
 **Returns**, which sends this request:
@@ -958,13 +958,13 @@ Reload the page. The empty chat offers four dashboards to build. Click
 Build a dashboard about returns: where, which categories and why.
 ```
 
-The clock keeps running while it works, and one step can take half a minute.
+The clock keeps running while it works, and writing the dashboard is one long step.
 When the model does not answer, the app tries again by itself. **Stop** ends the
 wait.
 
-**Check:** the chat shows the designer's steps, and then the answer has a
-button **Open the draft**. Click it: the dashboard opens as a new tab marked
-**Draft**, with its own pages. The designer chooses the title and the charts, so
+**Check:** the chat shows the designer's steps, and when it finishes the
+dashboard opens by itself as a new tab marked **Draft**, with its own pages. The
+answer keeps a button **Open the draft** to come back to it. The designer chooses the title and the charts, so
 they change from run to run.
 
 Review it like a person who signs it:
