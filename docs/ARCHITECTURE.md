@@ -95,7 +95,7 @@ data agent's SQL.
 
 **A dashboard** ("Build a dashboard about returns"): the analyst calls the
 `designer` tool; the designer lists metrics and existing dashboards, writes
-YAML, calls `check_dashboard` until it passes, then `save_draft`. The draft
+YAML, calls `save_draft`, which checks it first and returns what to fix. The draft
 appears in the app with **Publish** and **Discard**; nothing is published
 without a person.
 
