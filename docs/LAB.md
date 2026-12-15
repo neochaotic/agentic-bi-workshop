@@ -287,7 +287,7 @@ uv run mirante dw build
 | dim_promotion | 18 |
 | fct_sales | 17,504,986 |
 | fct_inventory_weekly | 1,529,220 |
-| fct_nps | 163,738 |
+| fct_nps | 162,066 |
 
 It also prints what it billed (about 1.4 GiB) and writes the table and column
 descriptions from `warehouse/schema.yaml`. Running it again rebuilds exactly

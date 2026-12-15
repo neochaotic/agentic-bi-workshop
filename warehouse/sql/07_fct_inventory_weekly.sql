@@ -30,7 +30,7 @@ FROM (
   SELECT *,
     CASE
       WHEN store_id IN (132, 133) AND category = 'Electronics' AND week_start >= DATE '2026-06-01'
-        THEN 3 + CAST(u(k || 's') * 5 AS INT64)
+        THEN 3 + CAST(FLOOR(u(k || 's') * 5) AS INT64)  -- 3 to 7 days: CAST rounds, FLOOR keeps it inside the week
       WHEN EXTRACT(MONTH FROM week_start) = 12 AND u(k || 's') < 0.25 THEN 1 + CAST(u(k || 'd') * 3 AS INT64)
       WHEN u(k || 's') < 0.05 THEN 1 + CAST(u(k || 'd') * 2 AS INT64)
       ELSE 0

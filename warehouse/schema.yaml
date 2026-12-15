@@ -57,7 +57,7 @@ tables:
       region: "Region where the CUSTOMER lives, which is where online orders are delivered. Use it for delivery questions; dim_store.region is the store."
       age_band: Age group.
       loyalty_tier: Basic, Silver, Gold or Platinum.
-      signup_date: Date the customer joined the loyalty program.
+      signup_date: Date the customer joined the loyalty program, always before their first purchase (2020 to 2023).
       acquisition_channel: How the customer first found the retailer.
 
   dim_promotion:

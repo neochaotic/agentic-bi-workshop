@@ -110,7 +110,9 @@ final AS (
     -- most shoppers use an active promotion; in the Mega Sale nearly everyone does
     IF(promo.promotion_id IS NOT NULL AND u(lk || 'promo') < IF(mega_sale, 0.97, 0.65), promo, NULL) AS used_promo,
     u(lk || 'ret') < CASE WHEN category = 'Fashion' AND online THEN 0.19 WHEN category = 'Fashion' THEN 0.06
-                          WHEN category = 'Electronics' THEN 0.05 ELSE 0.03 END AS returned
+                          WHEN category = 'Electronics' THEN 0.05 ELSE 0.03 END
+      -- a return is only recorded if it happened by the last day of the data
+      AND DATE_ADD(date_key, INTERVAL 2 + CAST(u(lk || 'rd') * 20 AS INT64) DAY) <= DATE '${end}' AS returned
   FROM priced
 )
 SELECT
@@ -124,8 +126,9 @@ SELECT
   customer_id,
   product_id,
   used_promo.promotion_id AS promotion_id,
-  CASE WHEN u(lk || 'pay') < 0.52 THEN 'Credit card' WHEN u(lk || 'pay') < 0.84 THEN 'Pix'
-       WHEN u(lk || 'pay') < 0.95 THEN 'Debit card' ELSE 'Gift card' END AS payment_method,
+  -- one payment method per order, not per line
+  CASE WHEN u(ok || 'pay') < 0.52 THEN 'Credit card' WHEN u(ok || 'pay') < 0.84 THEN 'Pix'
+       WHEN u(ok || 'pay') < 0.95 THEN 'Debit card' ELSE 'Gift card' END AS payment_method,
   quantity,
   list_price AS unit_price,
   ROUND(quantity * list_price, 2) AS gross_amount,

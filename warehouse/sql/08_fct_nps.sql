@@ -57,4 +57,6 @@ SELECT
   customer_id,
   CAST(GREATEST(0, LEAST(10, ROUND(raw_score))) AS INT64) AS score,
   main_topic
-FROM rated;
+FROM rated
+-- a survey answered after the last day of the data is not in the data yet
+WHERE DATE_ADD(date_key, INTERVAL CAST(1 + u(k || 'lag') * 6 AS INT64) DAY) <= DATE '${end}';
