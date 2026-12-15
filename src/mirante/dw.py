@@ -17,6 +17,7 @@ idempotent: run it again and you get the same warehouse.
 
 from __future__ import annotations
 
+import html
 import os
 import re
 import sys
@@ -167,12 +168,12 @@ def create_glossary(s: Settings) -> None:
     except AlreadyExists:
         log(f"  glossary {g['id']} exists")
 
-    for cid, title in spec["categories"].items():
+    for cid, c in spec["categories"].items():
         try:
             client.create_glossary_category(
                 parent=gname,
                 category_id=cid,
-                category=dp.GlossaryCategory(display_name=title, parent=gname),
+                category=dp.GlossaryCategory(display_name=c["display_name"], parent=gname),
             )
         except AlreadyExists:
             pass
@@ -188,6 +189,8 @@ def create_glossary(s: Settings) -> None:
             display_name=t["display_name"],
             description=description,
             parent=f"{gname}/categories/{t['category']}",
+            # labels show as tags on the term's page and can be searched
+            labels={"domain": t["category"], "kind": t.get("kind", "term")},
         )
         try:
             try:
@@ -199,10 +202,11 @@ def create_glossary(s: Settings) -> None:
         except AlreadyExists:
             term.name = f"{gname}/terms/{tid}"
             client.update_glossary_term(
-                term=term, update_mask={"paths": ["display_name", "description", "parent"]}
+                term=term, update_mask={"paths": ["display_name", "description", "parent", "labels"]}
             )
     log(f"  {len(spec['terms'])} terms in {len(spec['categories'])} categories")
     _link_terms(s, number, gname, spec["terms"])
+    write_overviews(s, number, gname, spec)
 
 
 def _link_terms(s: Settings, number: str, gname: str, terms: dict) -> None:
@@ -257,6 +261,160 @@ def _link_terms(s: Settings, number: str, gname: str, terms: dict) -> None:
             except AlreadyExists:
                 pass
     log(f"  linked related terms ({related} new links)")
+
+
+# --- overviews ------------------------------------------------------------------
+# The "overview" aspect is the rich text people read on a term's or a table's page
+# in Knowledge Catalog. It is generated here from the same YAML the semantic layer
+# and the data agent use, so the catalog never drifts from the numbers.
+
+OVERVIEW_TYPE = "projects/dataplex-types/locations/global/aspectTypes/overview"
+OVERVIEW_KEY = "dataplex-types.global.overview"
+
+
+def _models(dataset: str) -> dict:
+    from .catalog import load_models
+
+    return load_models(ROOT / "models", dataset)
+
+
+def _h(text: object) -> str:
+    return html.escape(str(text), quote=False)
+
+
+def _ul(items: list[str]) -> str:
+    return "<ul>" + "".join(f"<li>{i}</li>" for i in items) + "</ul>"
+
+
+def _code(sql: str) -> str:
+    return f"<pre><code>{_h(sql.strip())}</code></pre>"
+
+
+def term_overview(tid: str, spec: dict, models: dict) -> str:
+    """The overview of one glossary term, in HTML."""
+    from .semantic import Request
+
+    terms = spec["terms"]
+    t = terms[tid]
+    kind = t.get("kind", "")
+    parts = [f"<p>{_h(t['description'])}</p>"]
+    if t.get("synonyms"):
+        parts.append(f"<p><b>Also called:</b> {_h(', '.join(t['synonyms']))}</p>")
+    if t.get("values"):
+        parts.append(f"<p><b>Values:</b> {_h(', '.join(t['values']))}</p>")
+
+    rules = []
+    for ref in t.get("semantic", []):
+        model_id, item = ref.split(".")
+        m = models[model_id]
+        if item in m.metrics:
+            met = m.metrics[item]
+            rules.append(
+                f"<p><b>{_h(met.label)}</b> (metric <code>{_h(ref)}</code>, {_h(met.format)})</p>"
+                + _code(met.sql)
+            )
+        else:
+            dim = m.dimensions[item]
+            rules.append(f"<p><b>{_h(dim.label)}</b> (dimension <code>{_h(ref)}</code>)</p>" + _code(dim.sql))
+    if rules:
+        title = "Official formula" if kind == "metric" else "How the semantic layer reads it"
+        parts.append(
+            f"<h3>{title}</h3><p>From the semantic layer (<code>models/*.yaml</code>): dashboards, "
+            "agents and verified queries all compute it this way.</p>" + "".join(rules)
+        )
+
+    if t.get("notes"):
+        parts.append(f"<h3>How to read it</h3><p>{_h(t['notes'])}</p>")
+
+    ex = t.get("example")
+    if ex:
+        req = Request(**{k: v for k, v in ex.items() if k != "question"})
+        m = models[req.model]
+        q = m.compile(req)
+        parts.append(
+            f"<h3>Example</h3><p><i>{_h(ex['question'])}</i>. The SQL the semantic layer writes for it:</p>"
+            + _code(inline_params(q.sql, q.params))
+        )
+
+    if t.get("links"):
+        parts.append("<h3>Where it lives</h3>" + _ul([f"<code>{_h(c)}</code>" for c in t["links"]]))
+    if t.get("related"):
+        parts.append("<h3>See also</h3>" + _ul([_h(terms[r]["display_name"]) for r in t["related"]]))
+    return "".join(parts)
+
+
+def table_overview(name: str, sch: dict, spec: dict, models: dict) -> str:
+    """The overview of one warehouse table, in HTML: what a row is, how it joins,
+    which business terms and semantic models use it."""
+    t = sch["tables"][name]
+    kind = "Dimension" if name.startswith("dim_") else "Fact"
+    parts = [f"<p><b>{kind} table.</b> {_h(t['description'].strip())}</p>"]
+    joins = []
+    for r in sch.get("relationships", []):
+        a, b = r["from"], r["to"]
+        if name in (a.split(".")[0], b.split(".")[0]):
+            how = "LEFT JOIN" if r.get("join") == "left" else "JOIN"
+            note = f" ({_h(r['note'])})" if r.get("note") else ""
+            joins.append(f"<code>{_h(a)} = {_h(b)}</code>, {how}{note}")
+    if joins:
+        parts.append("<h3>How it joins</h3>" + _ul(joins))
+    terms = sorted(
+        {
+            tt["display_name"]
+            for tt in spec["terms"].values()
+            for link in tt.get("links", [])
+            if link.split(".")[0] == name
+        }
+    )
+    if terms:
+        parts.append("<h3>Business terms</h3>" + _ul([_h(x) for x in terms]))
+    used = sorted(m.name for m in models.values() if re.search(rf"\.{name}`", m.source))
+    if used:
+        parts.append(
+            "<h3>Semantic models that read it</h3>" + _ul([f"<code>models/{_h(u)}.yaml</code>" for u in used])
+        )
+    return "".join(parts)
+
+
+def _set_overview(catalog, entry: str, content: str) -> None:
+    from google.cloud import dataplex_v1 as dp
+
+    aspect = dp.Aspect(aspect_type=OVERVIEW_TYPE, data={"content": content, "links": []})
+    catalog.update_entry(
+        request=dp.UpdateEntryRequest(
+            entry=dp.Entry(name=entry, aspects={OVERVIEW_KEY: aspect}),
+            update_mask={"paths": ["aspects"]},
+            aspect_keys=[OVERVIEW_TYPE],
+        )
+    )
+
+
+def write_overviews(s: Settings, number: str, gname: str, spec: dict) -> None:
+    """Overviews on the glossary, its categories, its terms and the warehouse tables."""
+    from google.api_core.exceptions import NotFound
+    from google.cloud import dataplex_v1 as dp
+
+    catalog = dp.CatalogServiceClient()
+    models = _models(s.dataset)
+    terms_group = f"projects/{number}/locations/{s.glossary_location}/entryGroups/@dataplex/entries"
+    _set_overview(catalog, f"{terms_group}/{gname}", f"<p>{_h(spec['glossary']['overview'])}</p>")
+    for cid, c in spec["categories"].items():
+        _set_overview(catalog, f"{terms_group}/{gname}/categories/{cid}", f"<p>{_h(c['overview'])}</p>")
+    for tid in spec["terms"]:
+        _set_overview(catalog, f"{terms_group}/{gname}/terms/{tid}", term_overview(tid, spec, models))
+    log(f"  overviews on the glossary, {len(spec['categories'])} categories and {len(spec['terms'])} terms")
+
+    sch = schema()
+    group = f"projects/{number}/locations/{s.catalog_location}/entryGroups/@bigquery/entries"
+    done = 0
+    for name in sch["tables"]:
+        entry = f"{group}/bigquery.googleapis.com/projects/{s.project}/datasets/{s.dataset}/tables/{name}"
+        try:
+            _set_overview(catalog, entry, table_overview(name, sch, spec, models))
+            done += 1
+        except NotFound:
+            log(f"  {name}: not in Knowledge Catalog yet (run Task 9 first, or again in a minute)")
+    log(f"  overviews on {done} tables")
 
 
 # --- data agent ---------------------------------------------------------------

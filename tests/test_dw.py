@@ -102,3 +102,28 @@ def test_at_most_ten_terms_per_table():
         for link in t.get("links", []):
             per_table.setdefault(link.split(".")[0], set()).add(tid)
     assert all(len(v) <= 10 for v in per_table.values()), per_table
+
+
+def test_glossary_terms_point_at_the_semantic_layer():
+    from mirante.semantic import Request
+
+    models = dw._models("workshop_dw")
+    for tid, t in dw.glossary()["terms"].items():
+        assert t.get("kind") in ("metric", "dimension"), tid
+        for ref in t.get("semantic", []):
+            model_id, item = ref.split(".")
+            m = models[model_id]
+            assert item in m.metrics or item in m.dimensions, f"{tid}: {ref}"
+        if "example" in t:
+            ex = t["example"]
+            models[ex["model"]].compile(Request(**{k: v for k, v in ex.items() if k != "question"}))
+
+
+def test_overviews_fit_the_catalog():
+    spec, sch = dw.glossary(), dw.schema()
+    models = dw._models("workshop_dw")
+    for tid in spec["terms"]:
+        o = dw.term_overview(tid, spec, models)
+        assert o.startswith("<p>") and len(o.encode()) < 120_000, tid
+    for name in sch["tables"]:
+        assert "<h3>How it joins</h3>" in dw.table_overview(name, sch, spec, models), name
