@@ -1174,7 +1174,39 @@ Enterprise Agent Platform), and the app only the screen.
 question goes to the `analyst` running on Agent Runtime, and a conversation
 survives a new Cloud Run instance.
 
-**Hints, in the order you will need them:**
+**Warm-up: start with the data agent you already have.** The `explorer` only
+wraps the BigQuery data agent from Task 12: no semantic layer, no drafts. As its
+own small agent it goes to Agent Runtime as is. For example, in
+`challenge/explorer/agent.py` (with an empty `__init__.py` that does
+`from . import agent` and a `requirements.txt` with `google-adk`):
+
+```python
+import os
+
+import google.auth
+from google.adk.agents import LlmAgent
+from google.adk.tools.data_agent import DataAgentCredentialsConfig, DataAgentToolset
+
+creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+DATA_AGENT = os.environ["MIRANTE_DATA_AGENT"]  # printed by Task 12
+
+root_agent = LlmAgent(
+    name="explorer",
+    model="gemini-4-hydrogen",
+    instruction=f"Answer questions about the Maré retail data by asking the data agent {DATA_AGENT}. "
+    "Say that the numbers are exploratory and show the SQL it ran.",
+    tools=[DataAgentToolset(tool_filter=["ask_data_agent"],
+                            credentials_config=DataAgentCredentialsConfig(credentials=creds))],
+)
+```
+
+Put `MIRANTE_DATA_AGENT=...` in a `.env` file in the same folder, and publish
+it the way `scripts/agent_runtime.sh` does (`adk deploy agent_engine` with
+`--service_account="$RUN_SA"`),
+then ask it in the playground: `Which product categories do App customers buy
+together most often?`
+
+**Hints for the whole move, in the order you will need them:**
 
 1. Start from the optional step of Task 19: `scripts/agent_runtime.sh deploy`
    already publishes a copy of the `analyst`. Read the script.
