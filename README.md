@@ -84,7 +84,7 @@ online orders delivered to the South in Q3 2026.
   returns"); the analyst hands the brief to the designer, which writes YAML that
   only names metrics, checks that every chart compiles (errors name the item,
   like `charts[2].type`, so it fixes them itself) and saves a **draft** in
-  `dashboards/drafts/`. A person opens the draft, then publishes or discards it.
+  `dashboards/drafts/`. A person opens the draft in a tab, then publishes or discards it.
 - Each chat is an ADK session, so the server keeps the conversation.
 - `make adk-web` opens the ADK dev UI with a trace of every model and tool call.
 - `make adk-eval` grades the agents with `adk eval`: the six stories of the
