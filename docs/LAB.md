@@ -58,19 +58,46 @@ their free tiers for a lab. Part 7 deletes it all.
 
 **Times:** each task shows ⏱ the time to read, paste and check it, and how
 long its commands run. Commands that run more than a few seconds say so, so
-you know it has not hung. The times are averages measured on a fresh project.
+you know it has not hung. The times are averages of up to three full runs; a
+command that takes three times longer is probably stuck: press `Ctrl+C` and
+paste the block again.
 
 **Pacing**, for the instructor (minutes from the start, at a relaxed pace):
 
 | Part | Tasks | Takes | Clock | The warm-up meanwhile |
 |---|---|---|---|---|
-| 1. Project | 1 to 5 | 8 min | 0 to 8 | started in Task 3: APIs (1 min), then uv, packages, web; service accounts |
-| 2. Code | 6 to 8 | 8 min | 8 to 16 | Task 6 may wait up to 1 min for `deps`; the deploy runs (about 4 min) |
-| 3. Warehouse | 9 to 10 | 6 min | 16 to 22 | done; the build runs 1 min |
-| 4. Knowledge | 11 to 13 | 6 min | 22 to 28 | glossary 1:20, data agent 10 s |
+| 1. Project | 1 to 5 | 8 min | 0 to 8 | started in Task 3: APIs, packages and web app ready in under 1 min; then the service accounts |
+| 2. Code | 6 to 8 | 8 min | 8 to 16 | the deploy runs (about 3 min) |
+| 3. Warehouse | 9 to 10 | 6 min | 16 to 22 | done; the warehouse build runs 1:10 |
+| 4. Knowledge | 11 to 13 | 6 min | 22 to 28 | glossary 1:10, data agent 10 s |
 | 5. Agents | 14 to 17 | 30 min | 28 to 58 | each answer 25 to 60 s; the longest part, keep time here |
-| 6. Cloud Run | 18 to 20 | 10 min | 58 to 68 | only a 30 s update: the warm-up deployed already |
+| 6. Cloud Run | 18 to 20 | 10 min | 58 to 68 | only a 20 s update: the warm-up deployed already |
 | 7. Clean up | 21 | 4 min | 68 to 72 | |
+
+**Average time of the commands**, without reading or explaining:
+
+| Task | Command | Average |
+|---|---|---|
+| 1 to 5 | settings, billing, start of the warm-up, roles, credentials | under 0:30 each |
+| 3 | the warm-up, in the background | about 4:00 |
+| 6 | check the tools | 0:01 |
+| 7 | tests | 0:15 |
+| 8 | start the app on made-up data | 0:03 |
+| 9 | build the warehouse | 1:10 |
+| 10 | look at the warehouse | 0:07 |
+| 11 | glossary | 1:10 |
+| 12 | data agent | 0:10 |
+| 12 | 🔹 data profile | 2:00 |
+| 13 | cost | 0:03 |
+| 14 | start the app on BigQuery | 0:03 |
+| 15 | each answer | 0:35; the exploratory one 1:00 |
+| 16 | the designer writes a dashboard | 1:20 |
+| 17 | start the ADK dev UI; each answer | 0:03; 0:30 |
+| 17 | 🔹 grade the agents | 3:30 |
+| 18 | service accounts | 0:45 |
+| 19 | connect the data agent to the service | 0:20 |
+| 20 | start the proxy; each answer | 0:02; 0:30 |
+| 21 | clean up, both blocks | 1:40 |
 
 ---
 
@@ -146,7 +173,7 @@ billing account: ask your instructor, or link one in the console (**Billing** �
 
 ### Task 3. Start the warm-up
 
-⏱ about 2 min · commands: about 20 s; the warm-up then runs 4 to 6 min in the background
+⏱ about 2 min · commands: a few seconds; the warm-up then runs 4 to 6 min in the background
 
 This block gets the code and starts the **warm-up**: a script
 (`scripts/warmup.sh`) that does, in the background, the slow setup you do not
@@ -169,14 +196,18 @@ the first ones `running`. See where it is at any time with:
 ~/agentic-bi-workshop/scripts/warmup.sh status
 ```
 
-| Step | What it does | Explained in |
-|---|---|---|
-| `apis` | turns on the Google Cloud APIs (list below) | this task |
-| `tools` | installs `uv` and Node 22 in Cloud Shell | Task 6 |
-| `deps` | Python 3.14 and the packages, pinned in `uv.lock` (`uv sync`) | Task 6 |
-| `web` | builds the web app (`make web`) | Task 8 |
-| `accounts` | the two service accounts of the Cloud Run app, and their roles | Task 18 |
-| `deploy` | builds the container on Cloud Build and deploys it to Cloud Run (the data agent is added in Task 19) | Task 19 |
+| Step | What it does | Average | Explained in |
+|---|---|---|---|
+| `apis` | turns on the Google Cloud APIs (list below) | 0:10 | this task |
+| `tools` | installs `uv` and Node 22 in Cloud Shell | 0:01 | Task 6 |
+| `deps` | Python 3.14 and the packages, pinned in `uv.lock` (`uv sync`) | 0:05 | Task 6 |
+| `web` | builds the web app (`make web`) | 0:10 | Task 8 |
+| `accounts` | the two service accounts of the Cloud Run app, and their roles | 0:55 | Task 18 |
+| `deploy` | builds the container on Cloud Build and deploys it to Cloud Run (the data agent is added in Task 19) | 2:50 | Task 19 |
+
+`apis`, `accounts` and `deploy` run one after the other, about 4 min in all;
+`tools`, `deps` and `web` run at the same time as them. The deploy is the one
+that varies: up to 8 min in a new project.
 
 If a step says `FAILED`, `scripts/warmup.sh log <step>` shows why and
 `scripts/warmup.sh run <step>` runs it again in front of you; then
@@ -254,7 +285,7 @@ the credentials the app uses to call BigQuery, Knowledge Catalog and Gemini.
 
 ### Task 6. The tools
 
-⏱ about 2 min · commands: waits for the warm-up's `deps` step (about 2 min after Task 3)
+⏱ about 2 min · commands: a few seconds (the warm-up's `deps` step is done by now)
 
 The warm-up installed `uv` (Python's package manager) and Node 22, and
 `uv sync` downloaded Python 3.14 and the exact packages pinned in `uv.lock`, so
@@ -275,7 +306,7 @@ node --version
 
 ### Task 7. Run the tests
 
-⏱ about 2 min · commands: about 20 s
+⏱ about 2 min · commands: about 15 s
 
 ```bash
 source ~/mirante.env
@@ -317,7 +348,7 @@ numbers. The dashboard is `dashboards/sales.yaml`: it only names metrics, and
 
 ### Task 9. Build the warehouse in BigQuery
 
-⏱ about 3 min · commands: about 1:05
+⏱ about 3 min · commands: about 1:10
 
 The tables are generated inside BigQuery by the SQL in `warehouse/sql`, the
 same data every time.
@@ -380,7 +411,7 @@ table and column, from `warehouse/schema.yaml`.
 
 ### Task 11. Create the business glossary in Knowledge Catalog
 
-⏱ about 3 min · commands: about 1:20
+⏱ about 3 min · commands: about 1:10
 
 ```bash
 source ~/mirante.env
@@ -559,7 +590,7 @@ verified queries. Compare its answers and its SQL with the semantic agent's.
 
 ### Task 16. Ask the agent for a dashboard
 
-⏱ about 6 min · commands: the designer takes about 1 min
+⏱ about 6 min · commands: the designer takes 1 to 2 min
 
 In the chat, with **Semantic agent**, ask:
 
@@ -630,7 +661,7 @@ the data agent and open the app.
 
 ### Task 18. The service accounts
 
-⏱ about 3 min · commands: a few seconds
+⏱ about 3 min · commands: about 45 s
 
 Two accounts, each with only what it needs: `mirante-build` builds the
 container, `mirante-run` is the identity of the running app. The warm-up's
@@ -668,7 +699,7 @@ table below, without `dataViewer`), and the dataset's access list shows `mirante
 
 ### Task 19. The deploy to Cloud Run
 
-⏱ about 3 min · commands: about 30 s for the update (the warm-up's `deploy` step takes about 4 min, up to 8 in a new project, long done by now)
+⏱ about 3 min · commands: about 20 s for the update (the warm-up did the deploy)
 
 The warm-up ran this command (see it in `scripts/warmup.sh`, function
 `do_deploy`): it uploads the code, builds the container on Cloud Build with
@@ -763,7 +794,7 @@ has the roles it needs.
 
 ### Task 21. Delete everything the lab created
 
-⏱ about 4 min · commands: about 2 min
+⏱ about 4 min · commands: about 1:40
 
 ```bash
 source ~/mirante.env
