@@ -57,7 +57,7 @@ td.num { font-family: var(--font-mono); }
 .link { background: none; border: 0; color: var(--brand); padding: 0; text-decoration: underline; font-size: 12px; }
 .chip { color: var(--brand); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 999px; padding: 8px 12px; font-size: 12px; text-align: left; }
 
-.chat { flex: 1 1 320px; max-width: 440px; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; display: flex; flex-direction: column; min-height: min(560px, calc(100vh - 32px)); max-height: calc(100vh - 32px); position: sticky; top: 16px; }
+.chat { flex: 1 1 320px; max-width: 440px; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; display: flex; flex-direction: column; min-height: min(560px, calc(100vh - 100px)); max-height: calc(100vh - 100px); /* the header is above it */ position: sticky; top: 16px; }
 .chat-head { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .chat-head h2 { font-family: var(--font-display); font-size: 16px; font-weight: 700; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); }
@@ -176,6 +176,7 @@ details summary { color: var(--brand); font-weight: 600; cursor: pointer; }
 }
 
 /* the answer's own chart */
+.bubble.model:has(.answer-chart) { width: 100%; max-width: 100%; }
 .answer-chart { margin: 8px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
 .answer-chart figcaption { font-size: 13px; font-weight: 600; }
 .answer-chart .echart { height: 230px; }

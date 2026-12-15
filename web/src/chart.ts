@@ -25,25 +25,27 @@ export function tidy(res: QueryResult, dimensions: number): QueryResult {
   return rows.length === res.rows.length ? res : { ...res, rows };
 }
 
+/** `small` is the chart inside a chat answer: the value goes at the end of each bar,
+ * because an axis does not fit. */
 export function buildOption(chart: Chart, model: Model, res: QueryResult, colors: Colors, small = false) {
   const metrics = res.columns.slice(1);
   const categories = res.rows.map((r) => String(r[0] ?? "(none)"));
   const horizontal = chart.type === "bar";
   const valueAxis = {
     type: "value" as const,
-    splitNumber: small ? 2 : horizontal ? 3 : 5,
+    splitNumber: horizontal ? 3 : 5,
     axisLabel: {
-      hideOverlap: true,
+      show: !(small && horizontal),
       color: colors.text,
       formatter: (v: number) => formatAxis(v, model.metrics[metrics[0]]?.format),
     },
-    splitLine: { lineStyle: { color: colors.border } },
+    splitLine: { show: !(small && horizontal), lineStyle: { color: colors.border } },
   };
   const categoryAxis = {
     type: "category" as const,
     data: horizontal ? [...categories].reverse() : categories,
     // bars: every category gets its label; lines (time): skip labels that would overlap
-    axisLabel: horizontal ? { color: colors.text, interval: 0, width: small ? 96 : 160, overflow: "truncate" as const } : { color: colors.text, hideOverlap: true },
+    axisLabel: horizontal ? { color: colors.text, interval: 0, width: small ? 128 : 160, fontSize: small ? 11 : 12, overflow: "truncate" as const } : { color: colors.text, hideOverlap: true },
     axisLine: { lineStyle: { color: colors.border } },
     axisTick: { show: false },
   };
@@ -51,7 +53,7 @@ export function buildOption(chart: Chart, model: Model, res: QueryResult, colors
     color: colors.series,
     textStyle: { fontFamily: colors.font },
     legend: metrics.length > 1 ? { top: 0, left: 0, itemHeight: 8, textStyle: { color: colors.text } } : undefined,
-    grid: { left: 8, right: 16, top: metrics.length > 1 ? 36 : 16, bottom: 8, containLabel: true },
+    grid: { left: small ? 0 : 8, right: small && horizontal ? 52 : 16, top: metrics.length > 1 ? 36 : 16, bottom: 8, containLabel: true },
     tooltip: {
       trigger: "axis" as const,
       valueFormatter: (v: number) => formatValue(v, model.metrics[metrics[0]]?.format),
@@ -65,6 +67,7 @@ export function buildOption(chart: Chart, model: Model, res: QueryResult, colors
         type: horizontal ? ("bar" as const) : ("line" as const),
         data: horizontal ? [...data].reverse() : data,
         smooth: false,
+        label: small && horizontal ? { show: true, position: "right" as const, fontSize: 11, color: colors.text, formatter: (p: { value: number }) => formatAxis(p.value, model.metrics[m]?.format) } : undefined,
         barMaxWidth: 40, // one bar alone must not fill the card
         symbolSize: 6,
         lineStyle: { width: 3 },
