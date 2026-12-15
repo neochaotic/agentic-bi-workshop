@@ -8,7 +8,7 @@ import { formatValue } from "./format";
 interface Message { role: "user" | "model"; text: string; answer?: Answer; error?: boolean; steps?: AgentStep[]; seconds?: number }
 
 /** What a question is about: ids and members only, the server writes the context for the agent. */
-interface Topic { chart: Chart | null; drill: Step[]; member?: string }
+interface Topic { chart: Chart | null; drill: Step[]; member?: string; designer?: boolean }
 
 export interface ChatHandle {
   ask: (question: string, about: Topic) => void;
@@ -81,7 +81,7 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
     const seen: AgentStep[] = [];
     const asked = (stop.current = new AbortController());
     try {
-      const answer = await api.askStream({ question, session_id: sessionId, dashboard, filters, chart: about.chart?.id, drill: about.drill, member: about.member }, (s) => {
+      const answer = await api.askStream({ question, session_id: sessionId, dashboard, filters, chart: about.chart?.id, drill: about.drill, member: about.member, ...(about.designer && { engine: "designer" as const }) }, (s) => {
         seen.push(s);
         setSteps([...seen]);
       }, asked.signal);
@@ -133,7 +133,7 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
             <p className="muted small">The agent picks the metrics and draws the pages. You review and publish.</p>
             <div>
               {model.starters.map((s) => (
-                <button key={s.title} className="starter" title={s.ask} onClick={() => void ask(s.ask, { chart: null, drill: [] })}>
+                <button key={s.title} className="starter" title={s.ask} onClick={() => void ask(s.ask, { chart: null, drill: [], designer: true })}>
                   {s.title}
                 </button>
               ))}

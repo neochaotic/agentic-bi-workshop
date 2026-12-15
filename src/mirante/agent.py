@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from collections import OrderedDict
 from collections.abc import Callable
 from importlib.resources import files
@@ -53,7 +54,7 @@ MAX_SESSIONS = 300  # chats kept in memory; the oldest are dropped first
 APP = "mirante"
 DATA_AGENT_MODEL = "bigquery-data-agent"
 
-Engine = Literal["semantic", "bigquery"]
+Engine = Literal["semantic", "bigquery", "designer"]
 
 
 class Answer(BaseModel):
@@ -374,18 +375,33 @@ class Agents:
 
             sub_agents.append(explorer("single_turn"))
         self.designer: LlmAgent | None = None
+        designer = None
         if drafts is not None:
-            self.designer = LlmAgent(
-                name="designer",
-                model=designer_model,
-                mode="single_turn",
-                description="Writes a new dashboard from a request, checks that every chart compiles, and saves "
-                "it as a draft that a person publishes. Use it when someone asks for a dashboard or a chart page.",
-                instruction=lambda _ctx: DESIGNER_PROMPT + "\n\n# Metrics\n\n" + catalog.describe(),
-                tools=[*designer_tools(catalog, drafts), semantic_tools(catalog)[1]],
-                before_agent_callback=start_step_count,
-                before_model_callback=answer_on_last_step,
+            # writing the YAML is one long model call: a short reasoning keeps a demo quick
+            # (MIRANTE_DESIGNER_THINKING=low by default; empty leaves it to the model)
+            level = os.getenv("MIRANTE_DESIGNER_THINKING", "low").strip().upper()
+            config = (
+                types.GenerateContentConfig(thinking_config=types.ThinkingConfig(thinking_level=level))
+                if level
+                else None
             )
+
+            def designer(mode: str | None = None) -> LlmAgent:
+                return LlmAgent(
+                    name="designer",
+                    model=designer_model,
+                    mode=mode,
+                    generate_content_config=config,
+                    description="Writes a new dashboard from a request, checks that every chart compiles, and "
+                    "saves it as a draft that a person publishes. Use it when someone asks for a dashboard or a "
+                    "chart page.",
+                    instruction=lambda _ctx: DESIGNER_PROMPT + "\n\n# Metrics\n\n" + catalog.describe(),
+                    tools=[*designer_tools(catalog, drafts), semantic_tools(catalog)[1]],
+                    before_agent_callback=start_step_count,
+                    before_model_callback=answer_on_last_step,
+                )
+
+            self.designer = designer("single_turn")
             sub_agents.append(self.designer)
         self.analyst = LlmAgent(
             name="analyst",
@@ -406,6 +422,9 @@ class Agents:
             # the API's "bigquery" engine talks to its own explorer, as a root agent
             self.explorer = explorer()
             self.runners["bigquery"] = self._runner(self._app(APP + "_explorer", self.explorer))
+        if designer is not None:
+            # the dashboard buttons go straight to the designer: no hop through the analyst
+            self.runners["designer"] = self._runner(self._app(APP + "_designer", designer()))
 
     def _app(self, name: str, root: LlmAgent) -> App:
         # long chats: every 5 questions ADK summarizes the older turns, so the
@@ -494,7 +513,7 @@ class Agents:
         queries = [QueryResult.model_validate(q) for q in state.get("queries", [])]
         return Answer(
             text=final,
-            model=self.model_name if engine == "semantic" else DATA_AGENT_MODEL,
+            model=DATA_AGENT_MODEL if engine == "bigquery" else self.model_name,
             queries=queries,
             delegated=bool(state.get("delegated")) or engine == "bigquery",
             drafts=list(state.get("drafts", [])),

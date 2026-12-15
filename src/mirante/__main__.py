@@ -10,6 +10,7 @@ Environment:
     GOOGLE_CLOUD_PROJECT  the project that pays for BigQuery queries
     MIRANTE_DATASET       BigQuery dataset of the warehouse (default workshop_dw)
     MIRANTE_AGENT_MODEL   Gemini model id; the agent is off when empty
+    MIRANTE_DESIGNER_THINKING  how long the designer reasons: low (default), minimal, medium, high, or empty for the model default
     MIRANTE_DATA_AGENT    projects/P/locations/global/dataAgents/ID, printed by `mirante dw agent`
     MIRANTE_DEBUG         set to 1 to see the ADK, HTTP and uvicorn logs (quiet by default)
     GEMINI_API_KEY        or GOOGLE_GENAI_USE_VERTEXAI=true + GOOGLE_CLOUD_LOCATION
