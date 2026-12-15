@@ -22,8 +22,11 @@ export interface Dashboard {
   question?: string;
   filters: { dimension: string; label: string; default: string[] | null }[];
   charts: Chart[];
+  /** Tabs: when present, each page shows its own charts. */
+  pages?: Page[] | null;
   draft?: boolean;
 }
+export interface Page { id: string; title: string; charts: Chart[] }
 export interface DashboardRef { id: string; title: string; draft: boolean }
 export interface QueryResult { model: string; columns: string[]; rows: unknown[][]; sql: string; source: string; bytes_processed: number; verified_query?: string }
 export interface Info { source: string; agent: boolean; agent_model: string; data_agent: boolean }

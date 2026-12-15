@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type Chart, type Dashboard, type DashboardRef, type Filters, type Info, type Model } from "./api";
+import { PageTabs, pageFromHash, pageOf } from "./PageTabs";
 import { ChartCard } from "./ChartCard";
 import { Chat } from "./Chat";
 
@@ -10,16 +11,19 @@ export function App() {
   const [list, setList] = useState<DashboardRef[]>([]);
   const [filters, setFilters] = useState<Filters>({});
   const [askChart, setAskChart] = useState<Chart | null>(null);
+  const [page, setPage] = useState("");
   const [error, setError] = useState("");
 
   async function open(id?: string) {
     const all = await api.dashboards();
     setList(all);
     if (all.length === 0) throw new Error("No dashboards found in dashboards/");
-    const wanted = id ?? decodeURIComponent(location.hash.slice(1));
+    const [wanted, wantedPage] = id ? [id, ""] : pageFromHash(location.hash);
     const d = await api.dashboard(all.some((x) => x.id === wanted) ? wanted : all[0].id);
-    history.replaceState(null, "", `#${d.id}`); // a link to the page opens this dashboard
+    const p = pageOf(d, d.id === wanted ? wantedPage : "");
+    history.replaceState(null, "", `#${d.id}${p ? `/${p}` : ""}`); // a link to the page opens this dashboard and tab
     setDash(d);
+    setPage(p);
     setAskChart(null);
     setFilters(Object.fromEntries(d.filters.map((f) => [f.dimension, f.default ?? []])));
   }
@@ -67,6 +71,12 @@ export function App() {
         </label>
         <span className="source">data: {info.source}</span>
       </header>
+      {info.source === "sample" && (
+        <div className="sample-bar" role="note">
+          <strong>Made-up numbers.</strong> This run uses the sample source, not BigQuery: every number here is
+          invented, so the app works without a cloud account. Do not quote them.
+        </div>
+      )}
       <div className="layout">
         <main className="main">
           {dash.draft && (
@@ -85,8 +95,12 @@ export function App() {
             </div>
             <FilterBar dash={dash} model={model} filters={filters} onChange={setFilters} />
           </div>
-          <div className="grid">
-            {dash.charts.map((c) => (
+          <PageTabs dash={dash} page={page} onChange={(p) => {
+            setPage(p);
+            history.replaceState(null, "", `#${dash.id}/${p}`);
+          }} />
+          <div className="grid" role={dash.pages?.length ? "tabpanel" : undefined} id={dash.pages?.length ? "page-panel" : undefined}>
+            {(dash.pages?.find((p) => p.id === page)?.charts ?? dash.charts).map((c) => (
               <ChartCard key={c.id} dashboard={dash.id} chart={c} model={model} filters={filters}
                 onAsk={info.agent || info.data_agent ? setAskChart : undefined} />
             ))}
