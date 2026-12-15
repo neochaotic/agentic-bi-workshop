@@ -7,6 +7,7 @@
     mirante dw all        all of the above, in order
     mirante dw profile    profile the fact tables with Knowledge Catalog data profile scans (optional)
     mirante dw cost       show how much the dataset stores and what the build billed
+    mirante dw status     show what exists: tables and rows, glossary terms, data agent
     mirante dw agent-name print the name of the live data agent (for MIRANTE_DATA_AGENT)
     mirante dw clean --yes  delete the data agent, the glossary and the dataset
 
@@ -594,6 +595,39 @@ def cost(s: Settings) -> None:
     log(f"stored {_gib(total)}, about US$ {total / 2**30 * 0.02:.2f} per month")
 
 
+def status(s: Settings) -> None:
+    """What the build, the glossary and the agent left in the project; reads only."""
+    from google.api_core.exceptions import NotFound
+    from google.cloud import bigquery
+    from google.cloud import dataplex_v1 as dp
+    from google.cloud import geminidataanalytics_v1 as gda
+
+    client = bigquery.Client(project=s.project, location=s.location)
+    expected = sorted(
+        re.search(r"TABLE `\$\{dataset\}\.(\w+)`", f.read_text()).group(1)
+        for f in (WAREHOUSE / "sql").glob("[0-9][0-9]_*.sql")
+        if not f.name.startswith("00_")
+    )
+    print(f"warehouse {s.project}.{s.dataset}")
+    for table in expected:
+        try:
+            rows = client.get_table(f"{s.project}.{s.dataset}.{table}").num_rows
+            print(f"  {table:<22} {rows:>12,} rows")
+        except NotFound:
+            print(f"  {table:<22} {'missing':>12}")
+    spec = glossary()
+    gname = (
+        f"projects/{_project_number(s)}/locations/{s.glossary_location}/glossaries/{spec['glossary']['id']}"
+    )
+    try:
+        terms = sum(1 for _ in dp.BusinessGlossaryServiceClient().list_glossary_terms(parent=gname))
+        print(f"glossary {spec['glossary']['id']}: {terms} terms")
+    except NotFound:
+        print(f"glossary {spec['glossary']['id']}: missing")
+    live, _ = _agent_ids(gda.DataAgentServiceClient(), f"projects/{s.project}/locations/{s.agent_location}")
+    print(f"data agent: {live[0] if live else 'missing'}")
+
+
 def main(args: list[str]) -> None:
     steps = {
         "build": build,
@@ -602,6 +636,7 @@ def main(args: list[str]) -> None:
         "agent": create_agent,
         "profile": profile,
         "cost": cost,
+        "status": status,
     }
     if args and args[0] == "agent-name":
         agent_name(Settings())
