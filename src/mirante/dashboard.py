@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from .semantic import Model, Request
 
@@ -47,15 +47,39 @@ class Chart(BaseModel):
         )
 
 
+class Page(BaseModel):
+    """A tab of the dashboard: a title and its charts."""
+
+    id: str = Field(default="", description="snake_case; default: made from the title")
+    title: str
+    charts: list[Chart] = Field(default_factory=list)
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")[:63]
+
+
 class Dashboard(BaseModel):
     id: str = ""
     title: str
     question: str = ""
     model: str
     filters: list[Filter] = Field(default_factory=list)
+    # Either `charts` (one page) or `pages` (tabs, each with its charts). With
+    # pages, `charts` lists every chart of every page, in order.
     charts: list[Chart] = Field(default_factory=list)
+    pages: list[Page] = Field(default_factory=list)
     # Written by the designer agent and not yet published by a person.
     draft: bool = False
+
+    @model_validator(mode="after")
+    def _all_charts(self) -> Dashboard:
+        if self.pages:
+            flat = [c for p in self.pages for c in p.charts]
+            if self.charts and [c.id for c in self.charts] != [c.id for c in flat]:
+                raise ValueError("use either charts or pages (each with its charts), not both")
+            self.charts = flat
+        return self
 
     def chart(self, id_: str) -> Chart | None:
         return next((c for c in self.charts if c.id == id_), None)
@@ -71,6 +95,16 @@ class Dashboard(BaseModel):
             if d is None:
                 raise ValueError(f"dashboard {self.id}: filter on unknown dimension {f.dimension!r}")
             f.label = f.label or d.label
+        page_ids = set()
+        for i, p in enumerate(self.pages):
+            p.id = p.id or _slug(p.title) or f"page_{i + 1}"
+            if not ID.match(p.id) or p.id in page_ids:
+                raise ValueError(
+                    f"dashboard {self.id}, page {p.title!r}: its id must be unique and snake_case"
+                )
+            if not p.charts:
+                raise ValueError(f"dashboard {self.id}, page {p.title!r}: a page needs at least one chart")
+            page_ids.add(p.id)
         seen = set()
         for c in self.charts:
             where = f"dashboard {self.id}, chart {c.id!r}"
