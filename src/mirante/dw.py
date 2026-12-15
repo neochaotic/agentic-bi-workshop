@@ -500,9 +500,11 @@ def write_overviews(s: Settings, number: str, gname: str, spec: dict) -> None:
     try:
         with ThreadPoolExecutor(max_workers=8) as pool:
             list(pool.map(lambda j: _set_aspects(catalog, *j), jobs))
-        log(f"  overviews on the glossary, {len(spec['categories'])} categories and {len(spec['terms'])} terms")
+        log(
+            f"  overviews on the glossary, {len(spec['categories'])} categories and {len(spec['terms'])} terms"
+        )
         log(f"  calculation rules on {ruled} terms, an owner on every term")
-    except (NotFound, PermissionDenied):
+    except NotFound, PermissionDenied:
         # the terms and links are in place, which is what the agents read; only the overviews wait
         log("  overviews: the catalog does not show the new glossary yet. Go on with the lab;")
         log("  in a few minutes run `uv run mirante dw glossary` again to add them")
