@@ -1163,6 +1163,42 @@ Shell for something else afterwards, also remove your settings:
 
 ---
 
+## 🏁 Challenge: move the agents to Agent Runtime
+
+Take-home work, with no step-by-step: here the screen and the agents share one
+Cloud Run service, so chats and drafts live in its memory and only one instance
+can run. Make the agents a managed service on **Agent Runtime** (Gemini
+Enterprise Agent Platform), and the app only the screen.
+
+**Goal:** the app on Cloud Run keeps the dashboards and the chat, but every
+question goes to the `analyst` running on Agent Runtime, and a conversation
+survives a new Cloud Run instance.
+
+**Hints, in the order you will need them:**
+
+1. Start from the optional step of Task 19: `scripts/agent_runtime.sh deploy`
+   already publishes a copy of the `analyst`. Read the script.
+2. Sessions: on Agent Runtime the platform keeps them. In ADK that is
+   `VertexAiSessionService` instead of `InMemorySessionService`
+   (`src/mirante/agent.py`).
+3. The screen: `/api/ask/stream` calls `Agents.ask`. Write another class with the
+   same `ask`, which sends the question to the deployed agent and turns its events
+   into the same live steps.
+4. Drafts: the designer saves YAML on the instance's disk. Where should a draft
+   live so the screen can show it? (A Cloud Storage bucket is one answer.)
+5. Permissions: which service account runs the agent on Agent Runtime, and which
+   roles does it need for BigQuery, the data agent and Knowledge Catalog? Give
+   it the same ones `mirante-run` has, and no more.
+6. Then raise `--max-instances` of the Cloud Run service above 1: nothing should
+   break.
+
+**Done when:** you ask a question, deploy a new Cloud Run revision, reload the
+page, and the agent still remembers the conversation.
+
+Clean up as in Task 20, plus the Agent Runtime copy.
+
+---
+
 ## When something goes wrong
 
 | You see | Do this |
