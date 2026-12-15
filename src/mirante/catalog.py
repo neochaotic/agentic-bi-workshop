@@ -24,6 +24,7 @@ class QueryResult(BaseModel):
     sql: str
     source: str
     bytes_processed: int = 0
+    verified_query: str = ""  # the data agent reused this verified query (fast path)
 
 
 def load_models(folder: str | Path, dataset: str) -> dict[str, Model]:

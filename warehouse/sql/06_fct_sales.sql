@@ -67,13 +67,20 @@ lines AS (
   FROM (
     SELECT *,
       -- the app basket is bigger
-      1 + CAST(FLOOR(POW(u(ok || 'n'), IF(channel = 'App', 1.0, 1.6)) * 4) AS INT64) AS n_lines,
-      -- every online order has a customer; 60% of store orders use the loyalty card
-      IF(online OR u(ok || 'c') < 0.6, 1 + skewed(ok || 'cust', 400000, 1.3), NULL) AS customer_id,
+      1 + CAST(FLOOR(POW(u(ok || 'n'), IF(channel = 'App', 1.0, 1.6)) * 4) AS INT64) AS n_lines0,
+      -- every online order has a customer; 60% of store orders use the loyalty card.
+      -- The app skews young: half the time an older customer's app order goes to another customer.
+      IF(online OR u(ok || 'c') < 0.6,
+         IF(channel = 'App' AND age_band(1 + skewed(ok || 'cust', 400000, 1.3)) IN ('45-59', '60+') AND u(ok || 'young') < 0.5,
+            1 + skewed(ok || 'cust2', 400000, 1.3), 1 + skewed(ok || 'cust', 400000, 1.3)),
+         NULL) AS customer_id,
       TIMESTAMP_ADD(TIMESTAMP(date_key, 'America/Sao_Paulo'),
         INTERVAL CAST(IF(online, u(ok || 'h') * 86399, 36000 + bell(ok || 'h') * 39600) AS INT64) SECOND) AS sold_at
     FROM orders
-  ) od, UNNEST(GENERATE_ARRAY(1, n_lines)) AS line_number
+  ) od,
+  -- better tiers fill bigger baskets: one more line, more often the higher the tier
+  UNNEST(GENERATE_ARRAY(1, n_lines0 + IF(u(ok || 'tier') < CASE loyalty_tier(customer_id)
+      WHEN 'Platinum' THEN 0.45 WHEN 'Gold' THEN 0.3 WHEN 'Silver' THEN 0.12 ELSE 0 END, 1, 0))) AS line_number
 ),
 picked AS (
   SELECT l.*, cr.ci, 1 + cr.ci * 250 + skewed(l.lk || 'p', 250, 1.8) AS product_id
@@ -110,7 +117,14 @@ final AS (
     -- most shoppers use an active promotion; in the Mega Sale nearly everyone does
     IF(promo.promotion_id IS NOT NULL AND u(lk || 'promo') < IF(mega_sale, 0.97, 0.65), promo, NULL) AS used_promo,
     u(lk || 'ret') < CASE WHEN category = 'Fashion' AND online THEN 0.19 WHEN category = 'Fashion' THEN 0.06
-                          WHEN category = 'Electronics' THEN 0.05 ELSE 0.03 END AS returned
+                          WHEN category = 'Electronics' THEN 0.05 ELSE 0.03 END
+      -- a return is only recorded if it happened by the last day of the data
+      AND DATE_ADD(date_key, INTERVAL 2 + CAST(u(lk || 'rd') * 20 AS INT64) DAY) <= DATE '${end}' AS returned,
+    -- payment mix by age: Pix for the young, credit card for the older (anonymous: the average)
+    CASE age_band(customer_id) WHEN '18-24' THEN 0.30 WHEN '25-34' THEN 0.40 WHEN '35-44' THEN 0.52
+         WHEN '45-59' THEN 0.62 WHEN '60+' THEN 0.70 ELSE 0.52 END AS pay_credit,
+    CASE age_band(customer_id) WHEN '18-24' THEN 0.55 WHEN '25-34' THEN 0.44 WHEN '35-44' THEN 0.32
+         WHEN '45-59' THEN 0.22 WHEN '60+' THEN 0.15 ELSE 0.32 END AS pay_pix
   FROM priced
 )
 SELECT
@@ -124,8 +138,10 @@ SELECT
   customer_id,
   product_id,
   used_promo.promotion_id AS promotion_id,
-  CASE WHEN u(lk || 'pay') < 0.52 THEN 'Credit card' WHEN u(lk || 'pay') < 0.84 THEN 'Pix'
-       WHEN u(lk || 'pay') < 0.95 THEN 'Debit card' ELSE 'Gift card' END AS payment_method,
+  -- one payment method per order, not per line
+  -- younger customers pay with Pix far more often; older ones with a credit card
+  CASE WHEN u(ok || 'pay') < pay_credit THEN 'Credit card' WHEN u(ok || 'pay') < pay_credit + pay_pix THEN 'Pix'
+       WHEN u(ok || 'pay') < 0.95 THEN 'Debit card' ELSE 'Gift card' END AS payment_method,
   quantity,
   list_price AS unit_price,
   ROUND(quantity * list_price, 2) AS gross_amount,

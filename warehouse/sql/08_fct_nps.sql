@@ -46,7 +46,9 @@ rated AS (
       - IF(had_return, 2.5, 0)
       - IF(stockout, 2.2, 0)
       - IF(late_south, 3.0, 0)
-      - IF(bad_experience, 3.0, 0) AS raw_score
+      - IF(bad_experience, 3.0, 0)
+      -- the best loyalty tiers are a bit happier
+      + CASE loyalty_tier(customer_id) WHEN 'Platinum' THEN 0.4 WHEN 'Gold' THEN 0.2 ELSE 0 END AS raw_score
   FROM scored
 )
 SELECT
@@ -57,4 +59,6 @@ SELECT
   customer_id,
   CAST(GREATEST(0, LEAST(10, ROUND(raw_score))) AS INT64) AS score,
   main_topic
-FROM rated;
+FROM rated
+-- a survey answered after the last day of the data is not in the data yet
+WHERE DATE_ADD(date_key, INTERVAL CAST(1 + u(k || 'lag') * 6 AS INT64) DAY) <= DATE '${end}';

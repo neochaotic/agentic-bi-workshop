@@ -319,7 +319,8 @@ def agent_instruction(catalog) -> str:
         "system_instruction": (
             "You answer business questions about Maré, a fictional omnichannel retailer in Brazil "
             "(48 stores, a website and an app), with data from January 2024 to November 2026. "
-            "Amounts are in BRL. Answer in the language of the question, briefly, and say which "
+            "Amounts are in BRL: write money as R$ (for example R$ 1.234,56 in Portuguese, R$ 1,234.56 in English), never $. "
+            "Answer in the language of the question, briefly, and say which "
             "metrics, period and filters you used."
         ),
         "tables": [
@@ -351,6 +352,10 @@ def agent_instruction(catalog) -> str:
                 "text": "There are two regions: dim_store.region is where the store is (Online for the "
                 "website and app); dim_customer.region is where the customer lives and online orders "
                 "are delivered. For delivery or online questions, group by the customer's region."
+            },
+            {
+                "text": "Returns arrive 2 to 22 days after a sale, so sales from about 2026-11-09 on still "
+                "have few returns: leave them out, or say so, when you compare return rates."
             },
             {
                 "text": "Physical stores have store_id >= 100. 2026 has data only until November: "

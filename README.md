@@ -6,7 +6,7 @@ metric definitions, so the number in the chat is the number in the chart.
 
 The data is a generated retail warehouse in BigQuery: **Maré**, a fictional
 omnichannel retailer (48 stores in Brazil, a website and an app), with about
-17.5 million order lines from January 2024 to November 2026.
+18 million order lines from January 2024 to November 2026.
 
 ```
 warehouse/sql            star schema, generated inside BigQuery (deterministic)

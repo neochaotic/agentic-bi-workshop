@@ -25,7 +25,7 @@ export interface Dashboard {
   draft?: boolean;
 }
 export interface DashboardRef { id: string; title: string; draft: boolean }
-export interface QueryResult { model: string; columns: string[]; rows: unknown[][]; sql: string; source: string; bytes_processed: number }
+export interface QueryResult { model: string; columns: string[]; rows: unknown[][]; sql: string; source: string; bytes_processed: number; verified_query?: string }
 export interface Info { source: string; agent: boolean; agent_model: string; data_agent: boolean }
 export type Engine = "semantic" | "bigquery";
 export interface Answer { text: string; model: string; queries: QueryResult[]; delegated?: boolean; drafts?: string[] }

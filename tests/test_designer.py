@@ -85,7 +85,11 @@ def test_api_lists_publishes_and_discards_drafts(catalog, drafts):
         assert c.post("/api/dashboards/returns_overview/publish").status_code == 200
         assert c.delete("/api/dashboards/returns_two").status_code == 200
         assert c.delete("/api/dashboards/sales").status_code == 409  # only drafts can be discarded
-        assert {d["id"] for d in c.get("/api/dashboards").json()} == {"sales", "returns_overview"}
+        ids = {d["id"] for d in c.get("/api/dashboards").json()}
+        assert {
+            "sales",
+            "returns_overview",
+        } <= ids and "returns_two" not in ids  # other published files may exist
 
 
 def test_one_axis_charts_need_one_format(catalog):

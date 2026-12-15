@@ -28,7 +28,7 @@ before Part 4 if you can.
 |---|---|
 | 1. Project | a Google Cloud project with billing, the APIs and your sign-in |
 | 2. Code | the workshop app, running on made-up data |
-| 3. Warehouse | 8 tables and about 17 million sales lines in BigQuery |
+| 3. Warehouse | 8 tables and about 18 million sales lines in BigQuery |
 | 4. Knowledge | descriptions, a business glossary and a BigQuery data agent |
 | 5. Agents | the app on real data, with the ADK agents |
 | 6. Cloud Run | the BI app running on Cloud Run, with its own service account |
@@ -285,9 +285,9 @@ uv run mirante dw build
 | dim_product | 1,500 |
 | dim_customer | 400,000 |
 | dim_promotion | 18 |
-| fct_sales | 17,504,986 |
+| fct_sales | 18,058,177 |
 | fct_inventory_weekly | 1,529,220 |
-| fct_nps | 163,738 |
+| fct_nps | 162,075 |
 
 It also prints what it billed (about 1.4 GiB) and writes the table and column
 descriptions from `warehouse/schema.yaml`. Running it again rebuilds exactly
@@ -448,7 +448,7 @@ with the expected answer:
 |---|---|
 | Which channel grows the fastest? | App, about +38% |
 | Did the Home Mega Sale pay off? | No: revenue went up, but the margin turned negative |
-| Is Fashion returned more online than in stores? | Yes, about 19% against 6% |
+| Is Fashion returned more online than in stores? | Yes, about 18% against 6% |
 | What is out of stock in Recife? | Electronics, from June 2026 |
 | Why did NPS drop in Q3 2026? | Online orders delivered to the South, about Delivery |
 | At what time of day do people buy in the physical stores? | Mostly in the afternoon, with a peak around 15h to 16h, marked **exploratory**: no metric has the time of sale, so the analyst asked the data agent. This one takes a minute or two. |
@@ -460,6 +460,29 @@ memory. Under each answer, **See the SQL** shows exactly what ran.
 🔹 **Optional:** switch to **BigQuery data agent**, reload the page, and ask
 the same questions: it writes its own SQL, guided by the glossary and the
 verified queries. Compare its answers and its SQL with the semantic agent's.
+
+> 🔹 **Optional: explore like an analyst.** Reload the page and keep one
+> conversation going, each question building on the last. A route that works:
+>
+> 1. *What stands out in 2026?* The agent finds the planted problems by
+>    itself. Pick one and ask *why*, then *since when*, then *where*.
+> 2. *How long did the Goiânia store take to reach the older mall stores?*
+>    (the ramp-up of a new store)
+> 3. *How does the category mix change between the stores, the website and the
+>    app?*
+> 4. *Which categories are bought together in the same order?* (the data
+>    agent writes this one)
+> 5. *How does the average ticket change by loyalty tier?* and *Do younger
+>    customers pay differently?*
+> 6. *Do customers who bought with a promotion return more?* Here the honest
+>    answer is "not really": a good agent says so instead of forcing an
+>    insight.
+> 7. *Go back to the second question: what was the answer?* (the session
+>    remembers)
+>
+> Check one number of each answer with **See the SQL**. More questions, by
+> kind, are in `adk/evals/question_bank.yaml`; `uv run python
+> adk/evals/run_bank.py` asks them all and writes a report.
 
 ### Task 16. Ask the agent for a dashboard
 
