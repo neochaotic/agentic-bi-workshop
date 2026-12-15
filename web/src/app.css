@@ -111,3 +111,13 @@ details summary { color: var(--brand); font-weight: 600; cursor: pointer; }
 .queries.wide .sql { white-space: pre; max-height: 420px; font-size: 13px; }
 
 .verified-note { margin: 0; padding: 4px 12px 0; }
+
+/* Made-up numbers: shown on every page while the app runs on the sample source. */
+.sample-bar { background: var(--tag-bg); color: var(--tag-text); border-bottom: 1px solid var(--accent); padding: 8px 28px; font-size: 13px; }
+
+/* The dashboard's pages, as tabs under the title. */
+.page-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border-strong); margin-bottom: -8px; }
+.page-tab { display: inline-flex; align-items: center; gap: 8px; background: none; border: none; border-bottom: 3px solid transparent; color: var(--text-muted); padding: 8px 14px; font-weight: 600; margin-bottom: -1px; }
+.page-tab:hover { color: var(--text); }
+.page-tab.on { color: var(--brand); border-bottom-color: var(--accent); }
+.page-count { font-size: 11px; font-weight: 500; background: var(--surface-alt); color: var(--text-muted); border-radius: 999px; padding: 1px 7px; }
