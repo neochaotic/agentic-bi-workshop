@@ -125,7 +125,8 @@ function Provenance({ answer }: { answer: Answer }) {
             </header>
             <p className="muted small">
               Official numbers come from SQL that our semantic layer compiles from the metric YAML; the agent only
-              picks metrics and filters. Exploratory numbers come from SQL the BigQuery data agent wrote itself.
+              picks metrics and filters. Exploratory numbers come from SQL the BigQuery data agent wrote itself, or
+              from a verified query it reused when the question matched one.
             </p>
             <ol className="queries wide">
               {answer.queries.map((q, i) => <QueryCard key={i} q={q} n={i + 1} open />)}
@@ -153,7 +154,7 @@ function QueryCard({ q, n, open = false }: { q: QueryResult; n: number; open?: b
       <div className="query-head">
         <span className="query-n">{n}</span>
         <span className={agent ? "badge explore" : "badge official"}>
-          {agent ? "SQL written by the BigQuery data agent" : `Semantic layer · model ${q.model}`}
+          {!agent ? `Semantic layer · model ${q.model}` : q.verified_query ? "Verified query reused by the BigQuery data agent" : "SQL written by the BigQuery data agent"}
         </span>
         <span className="muted small">
           {q.rows.length} {q.rows.length === 1 ? "row" : "rows"}
@@ -166,6 +167,11 @@ function QueryCard({ q, n, open = false }: { q: QueryResult; n: number; open?: b
           <button className="link" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
         </span>
       </div>
+      {agent && q.verified_query && (
+        <p className="muted small verified-note" title="Verified queries come from the examples in models/*.yaml, compiled by our semantic layer">
+          Matched the verified query "{q.verified_query}", so this is SQL our semantic layer compiled.
+        </p>
+      )}
       <pre className="sql">{q.sql}</pre>
       {rows && (
         <div className="query-rows">

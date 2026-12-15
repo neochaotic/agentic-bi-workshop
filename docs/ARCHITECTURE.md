@@ -171,9 +171,9 @@ erDiagram
 
 | Table | Rows | Grain |
 |---|---|---|
-| fct_sales | 17,504,986 | one order line; returns stay on the line |
+| fct_sales | 18,058,177 | one order line; returns stay on the line |
 | fct_inventory_weekly | 1,529,220 | store, top-selling product, week (physical stores) |
-| fct_nps | 162,066 | one survey answer, about 3% of identified orders |
+| fct_nps | 162,075 | one survey answer, about 3% of identified orders |
 | dim_customer | 400,000 | one customer |
 | dim_product | 1,500 | one product, 250 per category |
 | dim_date | 1,065 | one day, with the season event |

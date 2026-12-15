@@ -109,3 +109,5 @@ details summary { color: var(--brand); font-weight: 600; cursor: pointer; }
 .overlay-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .overlay-head h2 { margin: 0; font-size: 18px; }
 .queries.wide .sql { white-space: pre; max-height: 420px; font-size: 13px; }
+
+.verified-note { margin: 0; padding: 4px 12px 0; }

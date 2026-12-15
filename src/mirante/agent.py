@@ -180,14 +180,22 @@ def pin_data_agent(name: str):
     return before
 
 
-def _sql_in(node: Any) -> list[str]:
-    """Every generated SQL in a data agent step, wherever the API nests it."""
-    found: list[str] = []
+def _sql_in(node: Any) -> list[tuple[str, str]]:
+    """Every SQL in a data agent step, wherever the API nests it, as
+    (sql, verified question). A question that matches a verified query takes the
+    fast path: no generatedSql, the verified SQL comes as matchedQuery.exampleQuery."""
+    found: list[tuple[str, str]] = []
     if isinstance(node, dict):
         for k, v in node.items():
             if k in ("generatedSql", "generated_sql") and isinstance(v, str) and v.strip():
-                found.append(v)
-            else:
+                found.append((v, ""))
+            elif k in ("matchedQuery", "matched_query") and isinstance(v, dict):
+                ex = v.get("exampleQuery") or v.get("example_query") or {}
+                sql = ex.get("sqlQuery") or ex.get("sql_query")
+                if isinstance(sql, str) and sql.strip():
+                    question = ex.get("naturalLanguageQuestion") or ex.get("natural_language_question") or ""
+                    found.append((sql, question or "verified query"))
+            elif k != "citation":  # a citation repeats the matched query
                 found += _sql_in(v)
     elif isinstance(node, list):
         for v in node:
@@ -200,19 +208,26 @@ def record_data_agent(
 ) -> None:
     if tool.name != "ask_data_agent" or not isinstance(tool_response, dict):
         return
-    queries: list[tuple[str, list, list]] = []  # (sql, columns, rows) in the order they ran
+    queries: list[tuple[str, str, list, list]] = []  # (sql, verified, columns, rows) in the order they ran
     for step in tool_response.get("response") or []:
         if not isinstance(step, dict):
             continue
-        for sql in _sql_in(step):
-            if not queries or queries[-1][0] != sql:
-                queries.append((sql, [], []))
+        for sql, verified in _sql_in(step):
+            if not any(q[0] == sql for q in queries):  # the agent repeats steps with the same SQL
+                queries.append((sql, verified, [], []))
         got = step.get("Data Retrieved")
         if isinstance(got, dict) and queries:  # it can also be a plain text note
-            queries[-1] = (queries[-1][0], got.get("headers") or [], got.get("rows") or [])
-    for sql, columns, rows in queries:
+            sql, verified, _, _ = queries[-1]
+            queries[-1] = (sql, verified, got.get("headers") or [], got.get("rows") or [])
+    for sql, verified, columns, rows in queries:
         res = QueryResult(
-            model=DATA_AGENT_MODEL, columns=columns, rows=rows, sql=sql, source="bigquery", bytes_processed=0
+            model=DATA_AGENT_MODEL,
+            columns=columns,
+            rows=rows,
+            sql=sql,
+            source="bigquery",
+            bytes_processed=0,
+            verified_query=verified,
         )
         _record(tool_context, res, delegated=True)
     if not queries:  # still exploratory, even when the agent shows no SQL

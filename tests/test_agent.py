@@ -254,3 +254,31 @@ def test_record_finds_every_sql_wherever_it_is_nested():
     record_data_agent(T(), {}, ctx, resp)  # type: ignore[arg-type]
     assert [q["sql"] for q in ctx.state["queries"]] == ["SELECT 1", "SELECT 2"]
     assert ctx.state["queries"][0]["rows"] == [[1]] and ctx.state["delegated"]
+
+
+def test_record_finds_the_verified_query_of_the_fast_path():
+    from types import SimpleNamespace
+
+    class T:
+        name = "ask_data_agent"
+
+    ctx = SimpleNamespace(state={})
+    ex = {"naturalLanguageQuestion": "Net revenue by month in 2026", "sqlQuery": "SELECT 3"}
+    step = {"data": {"matchedQuery": {"exampleQuery": ex}}}
+    resp = {
+        "response": [
+            {"text": {"parts": ["thinking"]}},
+            step,
+            {"data": {"bigQueryJob": {"jobId": "job_1"}}},
+            {"Data Retrieved": {"headers": ["month"], "rows": [["2026-01"]]}},
+            {
+                "text": {"parts": ["done"]},
+                "citation": {"sources": [{"id": "fast_path_verified_query", "exampleQuery": ex}]},
+            },
+            step,  # the agent repeats the same steps
+        ]
+    }
+    record_data_agent(T(), {}, ctx, resp)  # type: ignore[arg-type]
+    assert [q["sql"] for q in ctx.state["queries"]] == ["SELECT 3"]
+    assert ctx.state["queries"][0]["verified_query"] == "Net revenue by month in 2026"
+    assert ctx.state["queries"][0]["rows"] == [["2026-01"]]
