@@ -273,7 +273,7 @@ node --version
 ⚠️ If it says `FAILED`: `scripts/warmup.sh run tools`, then
 `scripts/warmup.sh run deps`.
 
-### Task 7. Install and test
+### Task 7. Run the tests
 
 ⏱ about 2 min · commands: about 20 s
 
@@ -614,19 +614,24 @@ the data agent and open the app.
 
 Two accounts, each with only what it needs: `mirante-build` builds the
 container, `mirante-run` is the identity of the running app. The warm-up's
-`accounts` and `grant` steps created them and gave them these roles:
+`accounts` step created them and gave them their project roles. This block
+checks them and adds the last one, now that the warehouse exists: read access
+to its dataset only, not to every dataset in the project.
 
 ```bash
 source ~/mirante.env
 cd ~/agentic-bi-workshop
-scripts/warmup.sh wait grant
+scripts/warmup.sh wait accounts
+bq query --project_id="$PROJECT_ID" --use_legacy_sql=false --quiet \
+  "GRANT \`roles/bigquery.dataViewer\` ON SCHEMA \`$PROJECT_ID.$MIRANTE_DATASET\` TO 'serviceAccount:$RUN_SA'" \
+  && echo "ok  bigquery.dataViewer on $MIRANTE_DATASET"
 gcloud projects get-iam-policy "$PROJECT_ID" --flatten='bindings[].members' \
   --filter="bindings.members:serviceAccount:mirante-" --format='table(bindings.members.split(":").slice(1:).join(""),bindings.role)'
 bq show --format=prettyjson "$PROJECT_ID:$MIRANTE_DATASET" | grep -B1 -A1 "$RUN_SA"
 ```
 
-**Check:** `grant done`, five project roles (the table below, without
-`dataViewer`), and the dataset's access list shows `mirante-run` as a
+**Check:** `accounts done`, `ok  bigquery.dataViewer`, five project roles (the
+table below, without `dataViewer`), and the dataset's access list shows `mirante-run` as a
 `READER`.
 
 | Account | Role | Why |
@@ -651,19 +656,24 @@ The warm-up ran this command (see it in `scripts/warmup.sh`, function
 service as `mirante-run`. The first time it also creates the Artifact
 Registry repository `cloud-run-source-deploy`.
 
+The data agent did not exist yet at that point, so the block below adds it to
+the service: a new revision with one more setting, without building again.
+
 ```text
 gcloud run deploy mirante --source . --region "$REGION" --quiet \
   --build-service-account "projects/$PROJECT_ID/serviceAccounts/$BUILD_SA" \
   --service-account "$RUN_SA" \
   --no-allow-unauthenticated \
   --max-instances 1 --memory 1Gi --cpu 1 --timeout 300 \
-  --set-env-vars "GOOGLE_CLOUD_PROJECT=...,MIRANTE_DATA_AGENT=...,..."
+  --set-env-vars "GOOGLE_CLOUD_PROJECT=...,MIRANTE_DATASET=...,..."
 ```
 
 ```bash
 source ~/mirante.env
 cd ~/agentic-bi-workshop
 scripts/warmup.sh wait deploy
+gcloud run services update mirante --region "$REGION" --quiet \
+  --update-env-vars "MIRANTE_DATA_AGENT=$MIRANTE_DATA_AGENT"
 gcloud run services describe mirante --region "$REGION" \
   --format='value(status.url,spec.template.spec.serviceAccountName,status.latestReadyRevisionName)'
 ```
@@ -775,7 +785,7 @@ gcloud storage buckets list --format='value(name)' | grep -E "^(run-sources-$PRO
 
 **Check:** the last line says `buckets deleted`.
 
-🔹 **Optional:** if you created a project only for this lab, you can delete
+🔹 **Optional:** if this project exists only for this lab, you can delete
 the whole project too: `gcloud projects delete "$PROJECT_ID"`. To use Cloud
 Shell for something else afterwards, also remove your settings:
 `rm ~/mirante.env`, then open a new tab.

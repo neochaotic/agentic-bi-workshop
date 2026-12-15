@@ -54,12 +54,17 @@ do_tools() {
   local major
   major=$(node -v 2>/dev/null | sed 's/^v//; s/\..*//')
   if [ "${major:-0}" -lt 22 ]; then
-    # Cloud Shell keeps nvm in /usr/local/nvm (NVM_DIR); elsewhere it is ~/.nvm
+    # Cloud Shell keeps nvm in /usr/local/nvm and does not export NVM_DIR. That
+    # folder is lost when Cloud Shell restarts, so ~/mirante.env installs again.
+    local nvm_dir
+    for nvm_dir in "${NVM_DIR:-}" /usr/local/nvm "$HOME/.nvm"; do
+      [ -s "$nvm_dir/nvm.sh" ] && break
+    done
     # shellcheck disable=SC1091
-    source "${NVM_DIR:-$HOME/.nvm}/nvm.sh" && nvm install 22 >/dev/null || return 1
+    source "$nvm_dir/nvm.sh" && nvm install 22 >/dev/null || return 1
     # shellcheck disable=SC2016 # expands later, when mirante.env is sourced
     grep -q 'nvm use 22' "$ENV_FILE" \
-      || echo 'source "${NVM_DIR:-$HOME/.nvm}/nvm.sh" && nvm use 22 >/dev/null' >>"$ENV_FILE"
+      || echo "source $nvm_dir/nvm.sh && { nvm use 22 || nvm install 22; } >/dev/null" >>"$ENV_FILE"
   fi
   load_env
   uv --version && node --version
