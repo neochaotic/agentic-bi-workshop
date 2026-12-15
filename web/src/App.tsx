@@ -102,7 +102,7 @@ export function App() {
           <div className="grid" role={dash.pages?.length ? "tabpanel" : undefined} id={dash.pages?.length ? "page-panel" : undefined}>
             {(dash.pages?.find((p) => p.id === page)?.charts ?? dash.charts).map((c) => (
               <ChartCard key={c.id} dashboard={dash.id} chart={c} model={model} filters={filters}
-                onAsk={info.agent || info.data_agent ? setAskChart : undefined} />
+                onAsk={info.agent ? setAskChart : undefined} />
             ))}
           </div>
         </main>

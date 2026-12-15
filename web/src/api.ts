@@ -30,7 +30,6 @@ export interface Page { id: string; title: string; charts: Chart[] }
 export interface DashboardRef { id: string; title: string; draft: boolean }
 export interface QueryResult { model: string; columns: string[]; rows: unknown[][]; sql: string; source: string; bytes_processed: number; verified_query?: string }
 export interface Info { source: string; agent: boolean; agent_model: string; data_agent: boolean }
-export type Engine = "semantic" | "bigquery";
 export interface Answer { text: string; model: string; queries: QueryResult[]; delegated?: boolean; drafts?: string[] }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -60,6 +59,6 @@ export const api = {
   publish: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}/publish`, { method: "POST", headers: SAME_APP }),
   discard: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}`, { method: "DELETE", headers: SAME_APP }),
   values: (dimension: string) => call<unknown[]>(`/api/dimensions/${encodeURIComponent(dimension)}/values`),
-  ask: (body: { question: string; session_id: string; dashboard: string; chart?: string; filters: Filters; engine: Engine }) =>
+  ask: (body: { question: string; session_id: string; dashboard: string; chart?: string; filters: Filters }) =>
     call<Answer>("/api/ask", post(body)),
 };

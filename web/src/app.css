@@ -66,19 +66,15 @@ td.num { font-family: var(--font-mono); }
 .bubble { max-width: 92%; padding: 10px 12px; border-radius: 12px; display: flex; flex-direction: column; gap: 8px; white-space: pre-wrap; }
 .bubble.user { align-self: flex-end; background: var(--brand); color: var(--on-brand); border-bottom-right-radius: 2px; }
 .bubble.model { align-self: flex-start; background: var(--surface-alt); border-bottom-left-radius: 2px; }
+.bubble > .badge { align-self: flex-start; }
 .bubble.error { color: var(--bad); }
 .provenance { display: flex; flex-direction: column; gap: 6px; font-size: 12px; white-space: normal; }
 .tags { display: flex; gap: 6px; flex-wrap: wrap; }
 .tag { background: var(--tag-bg); color: var(--tag-text); border-radius: 6px; padding: 2px 6px; }
-.tag.explore { background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; font-size: 11px; }
 details summary { color: var(--brand); font-weight: 600; cursor: pointer; }
 .suggestions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; }
 .ask { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
 .ask input { flex: 1; min-width: 0; font: inherit; padding: 11px 12px; border: 1px solid var(--border-strong); border-radius: 10px; color: var(--text); background: var(--surface); }
-.engines { display: flex; gap: 4px; padding: 10px 16px 0; }
-.seg { flex: 1; font-size: 12px; padding: 7px 8px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-muted); border-radius: 8px; }
-.seg.on { background: var(--brand); color: var(--on-brand); border-color: var(--brand); font-weight: 600; }
-.who { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; }
 
 .picker select { background: var(--header-chip); color: var(--header-text); border: 0; border-radius: 8px; padding: 6px 10px; font: inherit; }
 .draft-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; background: color-mix(in srgb, var(--accent) 18%, transparent); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; }
