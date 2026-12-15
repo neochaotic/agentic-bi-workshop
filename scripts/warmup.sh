@@ -93,7 +93,7 @@ do_accounts() {
   local ok=0 role
   grant_role "$BUILD_SA" roles/run.builder || ok=1
   for role in roles/bigquery.jobUser roles/geminidataanalytics.dataAgentUser \
-    roles/cloudaicompanion.user roles/aiplatform.user; do
+    roles/cloudaicompanion.user roles/aiplatform.user roles/dataplex.catalogViewer; do
     grant_role "$RUN_SA" "$role" || ok=1
   done
   return $ok

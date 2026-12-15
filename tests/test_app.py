@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from mirante.app import create_app
+from mirante.knowledge import Knowledge
 from mirante.mcp_server import build_mcp
 
 
@@ -156,3 +157,13 @@ def test_banner_says_which_run_this_is(monkeypatch, env, expected, absent):
     text = console.banner("127.0.0.1", 8080, "sample", "gemini-x", False)
     assert text.startswith("✅ Mirante BI is running")
     assert all(e in text for e in expected) and not any(a in text for a in absent)
+
+
+def test_terms(catalog):
+    app = create_app(catalog, None, web_dir=None, knowledge=Knowledge(catalog.models))
+    with TestClient(app, base_url="http://localhost:8080") as c:
+        t = c.get("/api/terms/net_revenue").json()
+        assert t["name"] == "Net revenue" and t["owner"] and t["source"] == "warehouse/glossary.yaml"
+        assert c.get("/api/terms/nope").status_code == 404
+        explained = c.get("/api/info").json()["explained"]
+        assert "net_revenue" in explained and "month" not in explained

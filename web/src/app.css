@@ -70,7 +70,14 @@ td.num { font-family: var(--font-mono); }
 .bubble.error { color: var(--bad); }
 .provenance { display: flex; flex-direction: column; gap: 6px; font-size: 12px; white-space: normal; }
 .tags { display: flex; gap: 6px; flex-wrap: wrap; }
-.tag { background: var(--tag-bg); color: var(--tag-text); border-radius: 6px; padding: 2px 6px; }
+.tag { background: var(--tag-bg); color: var(--tag-text); border: 1px solid transparent; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 600; }
+.tag:hover, .tag[aria-expanded="true"] { border-color: var(--accent); }
+.tag.plain { background: var(--surface); color: var(--text-muted); border-color: var(--border); font-weight: 500; }
+.tag.plain:hover { border-color: var(--border); }
+/* a term's definition, from Knowledge Catalog */
+.term { display: flex; flex-direction: column; gap: 6px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 12px; }
+.term header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.term p { margin: 0; overflow-wrap: anywhere; }
 details summary { color: var(--brand); font-weight: 600; cursor: pointer; }
 .suggestions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; }
 .ask { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }

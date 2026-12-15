@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Terms } from "./Terms";
 import { api, type Answer, type Chart, type Filters, type Info, type QueryResult } from "./api";
 
 interface Message { role: "user" | "model"; text: string; answer?: Answer; error?: boolean }
@@ -6,6 +7,8 @@ interface Message { role: "user" | "model"; text: string; answer?: Answer; error
 interface Props {
   info: Info;
   questions: string[];
+  /** Metric and dimension labels, by id. */
+  labels?: Record<string, string>;
   dashboard: string;
   filters: Filters;
   chart: Chart | null;
@@ -14,7 +17,7 @@ interface Props {
 }
 
 /** The agent panel. The server keeps the conversation in an ADK session; the browser only names it. */
-export function Chat({ info, questions, dashboard, filters, chart, onClearChart, onOpenDashboard }: Props) {
+export function Chat({ info, questions, labels = {}, dashboard, filters, chart, onClearChart, onOpenDashboard }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -81,7 +84,7 @@ export function Chat({ info, questions, dashboard, filters, chart, onClearChart,
             {m.answer?.drafts?.map((id) => (
               <button key={id} className="chip draft-link" onClick={(e) => onOpenDashboard(id, e.currentTarget)}>Open draft: {id}</button>
             ))}
-            {m.answer && m.answer.queries.length > 0 && <Provenance answer={m.answer} />}
+            {m.answer && (m.answer.queries.length > 0 || !!m.answer.terms?.length) && <Provenance answer={m.answer} labels={labels} withTerm={info.explained ?? []} />}
           </div>
         ))}
         {busy && <p className="muted small">Thinking…</p>}
@@ -109,21 +112,21 @@ function Trust({ delegated }: { delegated?: boolean }) {
 
 /** Shows which metrics the answer used, and every query it ran: who wrote the
  * SQL (our semantic layer or the BigQuery data agent), what it returned, and the SQL. */
-function Provenance({ answer }: { answer: Answer }) {
+function Provenance({ answer, labels, withTerm }: { answer: Answer; labels: Record<string, string>; withTerm: string[] }) {
   const [wide, setWide] = useState(false);
   const ids = [...new Set(answer.queries.flatMap((q) => (q.model === "bigquery-data-agent" ? [] : q.columns)))];
+  const explained = (answer.terms ?? []).map((t) => ({ id: t.id, label: t.name, term: true }));
+  const used = ids.map((id) => ({ id, label: labels[id] ?? id, term: withTerm.includes(id) })).filter((t) => !explained.some((e) => e.label === t.label));
   return (
     <div className="provenance">
-      <span className="tags">
-        {ids.map((id) => <code key={id} className="tag">{id}</code>)}
-      </span>
-      <details>
+      <Terms terms={[...explained, ...used]} />
+      {answer.queries.length > 0 && <details>
         <summary>See the SQL ({answer.queries.length} {answer.queries.length === 1 ? "query" : "queries"})</summary>
         <button className="link open-wide" onClick={() => setWide(true)}>Open in a wide view</button>
         <ol className="queries">
           {answer.queries.map((q, i) => <QueryCard key={i} q={q} n={i + 1} />)}
         </ol>
-      </details>
+      </details>}
       {wide && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label="The SQL behind this answer" onClick={() => setWide(false)}>
           <div className="overlay-panel" onClick={(e) => e.stopPropagation()}>

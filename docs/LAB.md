@@ -688,7 +688,7 @@ gcloud projects get-iam-policy "$PROJECT_ID" --flatten='bindings[].members' \
 bq show --format=prettyjson "$PROJECT_ID:$MIRANTE_DATASET" | grep -B1 -A1 "$RUN_SA"
 ```
 
-**Check:** `accounts done`, `ok  bigquery.dataViewer`, five lines with a project
+**Check:** `accounts done`, `ok  bigquery.dataViewer`, six lines with a project
 role and its account (the table below, without `dataViewer`), and the dataset's
 access list shows `mirante-run` as a `READER`. A `RequestsDependencyWarning` from `bq` is
 harmless (Task 10).
@@ -701,6 +701,7 @@ harmless (Task 10).
 | mirante-run | `geminidataanalytics.dataAgentUser` | chat with the data agent |
 | mirante-run | `cloudaicompanion.user` | Gemini for Google Cloud, which the data agent runs on |
 | mirante-run | `aiplatform.user` | Gemini on Vertex AI, for the ADK agents |
+| mirante-run | `dataplex.catalogViewer` | read the business terms from Knowledge Catalog |
 
 <details>
 <summary>⚠️ <b>Only if <code>accounts</code> said <code>FAILED</code>, or the <code>GRANT</code> said <code>Not found</code></b></summary>
@@ -1009,7 +1010,7 @@ gcloud run services delete mirante --region "$REGION" --quiet
 gcloud artifacts repositories delete cloud-run-source-deploy --location "$REGION" --quiet
 # take the roles away first, so no "deleted:serviceAccount" entries stay in the policy
 for ROLE in roles/bigquery.jobUser roles/geminidataanalytics.dataAgentUser \
-            roles/cloudaicompanion.user roles/aiplatform.user; do
+            roles/cloudaicompanion.user roles/aiplatform.user roles/dataplex.catalogViewer; do
   gcloud projects remove-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$RUN_SA" \
     --role="$ROLE" --condition=None --quiet >/dev/null 2>&1
 done

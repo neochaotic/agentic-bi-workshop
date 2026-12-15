@@ -7,6 +7,7 @@ from google.genai import types
 from pydantic import Field
 
 from mirante.agent import DATA_AGENT_MODEL, MAX_STEPS, Agents, pin_data_agent, record_data_agent
+from mirante.knowledge import Knowledge
 
 
 class Script(BaseLlm):
@@ -55,6 +56,32 @@ async def test_analyst_answers_with_the_tools_numbers(catalog):
     assert ans.text == "Fashion." and len(ans.queries) == 1 and not ans.delegated
     assert "category" in ans.queries[0].sql  # the answer carries the SQL it ran
     assert responses(llm, 1)[-1].response["rows"]
+
+
+async def test_analyst_explains_a_term_from_the_catalog(catalog):
+    live = {
+        "name": "Net revenue",
+        "definition": "As the console says.",
+        "owner": "Finance",
+        "rules": [
+            {"metric": "sales.net_revenue", "formula": "ROUND(SUM(s.net_amount), 2)", "unit": "currency"}
+        ],
+    }
+    llm = Script(
+        steps={
+            "analyst": [
+                call("explain_term", term="faturamento"),
+                call("explain_term", term="moon"),
+                text("ok"),
+            ]
+        }
+    )
+    ans = await Agents(llm, catalog, knowledge=Knowledge(catalog.models, lambda tid: live)).ask("what is it?")
+    assert ans.terms == [{"id": "net-revenue", "name": "Net revenue", "source": "Knowledge Catalog"}]
+    assert not ans.queries
+    got = responses(llm, 1)[-1].response
+    assert got["definition"] == "As the console says." and got["owner"] == "Finance" and "warning" not in got
+    assert "Net revenue" in responses(llm, 2)[-1].response["error"]
 
 
 async def test_tool_errors_go_back_to_the_model(catalog):

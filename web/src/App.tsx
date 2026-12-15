@@ -69,6 +69,7 @@ export function App() {
 
   if (error) return <p className="error page">{error}</p>;
   if (!info || !model || !dash) return <p className="muted page">Loading…</p>;
+  const labels = Object.fromEntries([...Object.entries(model.dimensions), ...Object.entries(model.metrics)].map(([id, x]) => [id, x.label]));
 
   return (
     <>
@@ -126,7 +127,7 @@ export function App() {
             ))}
           </div>
         </main>
-        <Chat info={info} questions={model.questions} dashboard={dash.id} filters={filters} chart={askChart} onClearChart={() => setAskChart(null)} onOpenDashboard={(id, from) => void openDraft(id, from)} />
+        <Chat info={info} questions={model.questions} labels={labels} dashboard={dash.id} filters={filters} chart={askChart} onClearChart={() => setAskChart(null)} onOpenDashboard={(id, from) => void openDraft(id, from)} />
       </div>
     </>
   );

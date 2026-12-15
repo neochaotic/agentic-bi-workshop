@@ -3,6 +3,7 @@
 - `analyst`: answers in the chat. Official numbers come from the semantic layer
   (`query_metrics`); with a BigQuery data agent configured, it can also ask the
   `explorer` for questions the metrics do not cover, and says which numbers are which.
+  What a term means and who owns it comes live from Knowledge Catalog (`explain_term`).
 - `designer`: writes new dashboards as YAML that only names metrics, checks
   that every chart compiles, and saves them as drafts for a person to publish.
   The analyst calls it when someone asks for a dashboard.
@@ -15,6 +16,7 @@ can show its SQL.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections import OrderedDict
 from importlib.resources import files
@@ -34,6 +36,7 @@ from pydantic import BaseModel, ValidationError
 
 from .catalog import Catalog, QueryResult
 from .designer import Drafts, check
+from .knowledge import Knowledge
 from .semantic import Request, RequestError
 
 log = logging.getLogger("mirante")
@@ -57,6 +60,8 @@ class Answer(BaseModel):
     delegated: bool = False
     # Draft dashboards the designer saved while answering.
     drafts: list[str] = []
+    # Business terms the answer explained, read from Knowledge Catalog.
+    terms: list[dict[str, str]] = []
 
 
 def _record(tool_context: ToolContext, result: QueryResult, delegated: bool = False) -> None:
@@ -119,6 +124,27 @@ def semantic_tools(catalog: Catalog) -> list[FunctionTool]:
         return catalog.describe()
 
     return [FunctionTool(query_metrics), FunctionTool(list_metrics)]
+
+
+def knowledge_tools(knowledge: Knowledge) -> list[FunctionTool]:
+    async def explain_term(term: str, tool_context: ToolContext) -> dict[str, Any]:
+        """Reads what a business term means from the company's Knowledge Catalog.
+
+        Args:
+            term: a metric, dimension or business term, by name, synonym or id, e.g. "net revenue".
+
+        Returns:
+            its definition, the official formula, the team that owns it and the columns
+            that hold it, or an error that lists the terms that exist.
+        """
+        t = await asyncio.to_thread(knowledge.term, term)
+        if t is None:
+            return {"error": f"no such term; the glossary has: {', '.join(knowledge.names())}"}
+        seen = [x for x in tool_context.state.get("terms", []) if x["id"] != t.id]
+        tool_context.state["terms"] = [*seen, {"id": t.id, "name": t.name, "source": t.source}]
+        return t.model_dump(exclude={"id", "url"}, exclude_defaults=True)
+
+    return [FunctionTool(explain_term)]
 
 
 def designer_tools(catalog: Catalog, drafts: Drafts) -> list[FunctionTool]:
@@ -292,6 +318,7 @@ class Agents:
         *,
         drafts: Drafts | None = None,
         explorer_tools: tuple[list, Any, Any] | None = None,
+        knowledge: Knowledge | None = None,
     ):
         self.model_name = model if isinstance(model, str) else model.model
         if isinstance(model, str):
@@ -342,7 +369,7 @@ class Agents:
             model=model,
             description="Answers business questions with the official metrics.",
             instruction=lambda _ctx: PROMPT + sample_note(catalog) + "\n\n# Metrics\n\n" + catalog.describe(),
-            tools=semantic_tools(catalog),
+            tools=[*semantic_tools(catalog), *(knowledge_tools(knowledge) if knowledge else [])],
             sub_agents=sub_agents,
             before_agent_callback=start_step_count,
             before_model_callback=answer_on_last_step,
@@ -402,6 +429,7 @@ class Agents:
                 "queries": [],
                 "delegated": False,
                 "drafts": [],
+                "terms": [],
             },  # fresh provenance for this question
             run_config=RunConfig(
                 max_llm_calls=3 * MAX_STEPS,  # a hard stop above all the agents
@@ -423,4 +451,5 @@ class Agents:
             queries=queries,
             delegated=bool(state.get("delegated")) or engine == "bigquery",
             drafts=list(state.get("drafts", [])),
+            terms=list(state.get("terms", [])),
         )

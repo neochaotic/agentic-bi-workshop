@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .agent import Agents, Answer
 from .catalog import Catalog, QueryResult
 from .designer import DraftError, Drafts
+from .knowledge import Knowledge, Term
 from .mcp_server import build_mcp
 from .semantic import Request, RequestError
 
@@ -49,6 +50,7 @@ def create_app(
     agents: Agents | None = None,
     web_dir: str | None = "web/dist",
     drafts: Drafts | None = None,
+    knowledge: Knowledge | None = None,
 ) -> FastAPI:
     mcp_app = build_mcp(catalog).streamable_http_app(streamable_http_path="/", stateless_http=True)
 
@@ -94,11 +96,19 @@ def create_app(
             "agent": agents is not None,
             "agent_model": agents.model_name if agents else "",
             "data_agent": bool(agents and agents.data_agent),
+            "explained": knowledge.explained() if knowledge else [],  # ids with a business term
         }
 
     @app.get("/api/model")
     def model():
         return catalog.public()
+
+    @app.get("/api/terms/{name}")
+    def term(name: str) -> Term:  # not async: the catalog client blocks, so it runs in a thread
+        t = knowledge.term(name) if knowledge else None
+        if t is None:
+            raise HTTPException(404, "no such term")
+        return t
 
     @app.get("/api/dashboards")
     def list_dashboards():
