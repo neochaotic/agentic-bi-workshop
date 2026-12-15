@@ -69,16 +69,20 @@ you know it has not hung.
 2. Click **Activate Cloud Shell** (the `>_` icon, top right) and wait for the
    prompt. The first `gcloud` command may open a window that asks you to
    authorize: click **Authorize**.
-3. Look at the prompt: your project id is in parentheses, like
-   `you@cloudshell:~ (bi-lab-ana-123)$`. If it is missing or it is another
-   project, select yours with `gcloud config set project` and its id.
-4. Save your settings. Nothing to replace here: the block uses the project
-   Cloud Shell has selected.
+3. Save your settings. Paste the block as it is: it finds the project you
+   opened Cloud Shell in (shown in parentheses in the prompt, like
+   `you@cloudshell:~ (bi-lab-ana-123)$`) and saves it.
 
 ```bash
-PROJECT_ID=$(env -u CLOUDSDK_CORE_PROJECT gcloud config get-value project 2>/dev/null)
+PROJECT_ID=""
+for P in "$(env -u CLOUDSDK_CORE_PROJECT gcloud config get-value project 2>/dev/null)" \
+         "$DEVSHELL_PROJECT_ID" "$GOOGLE_CLOUD_PROJECT"; do
+  [ -n "$P" ] && gcloud projects describe "$P" --format='value(projectId)' >/dev/null 2>&1 \
+    && PROJECT_ID=$P && break
+done
+if [ -n "$PROJECT_ID" ]; then
+gcloud config set project "$PROJECT_ID" --quiet 2>/dev/null
 export CLOUDSDK_CORE_PROJECT=$PROJECT_ID
-if gcloud projects describe "$PROJECT_ID" --format='value(projectId,lifecycleState)' 2>/dev/null; then
 grep -qsx "export CLOUDSDK_CORE_PROJECT=$PROJECT_ID" ~/mirante.env || cat > ~/mirante.env <<EOF
 export PROJECT_ID=$PROJECT_ID
 export CLOUDSDK_CORE_PROJECT=$PROJECT_ID
@@ -86,16 +90,16 @@ export GOOGLE_CLOUD_PROJECT=$PROJECT_ID
 export MIRANTE_DATASET=workshop_dw
 EOF
 source ~/mirante.env
+gcloud projects describe "$PROJECT_ID" --format='value(projectId,lifecycleState)'
 echo "settings saved"
 else
-unset CLOUDSDK_CORE_PROJECT
-echo "NO PROJECT: cannot open '$PROJECT_ID'. Select yours (step 3) and run this block again."
+echo "NO PROJECT: open the console in your lab project (project picker at the top), reopen Cloud Shell and run this block again."
 fi
 ```
 
 **Check:** it prints your project id and `ACTIVE`, then `settings saved`. If
-it says `NO PROJECT`, no project is selected, or the id is wrong or belongs to
-another account: do step 3, then run the block again.
+it says `NO PROJECT`, pick your project at the top of the console, close and
+reopen Cloud Shell, and run the block again.
 
 `~/mirante.env` keeps your settings, and makes every `gcloud` command use this
 project. Cloud Shell disconnects after about 40 minutes without use and forgets
