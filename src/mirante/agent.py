@@ -511,9 +511,9 @@ def describe_call(catalog: Catalog, name: str, args: dict[str, Any]) -> str:
         case "designer":
             return "Handing the request to the designer agent"
         case "list_dashboards":
-            return "Designer: looking at the dashboards that exist"
+            return "Looking at the dashboards that exist"
         case "check_dashboard":
-            return "Designer: checking that every chart compiles"
+            return "Checking that every chart compiles"
         case "save_draft":
-            return f"Designer: saving the draft {args.get('dashboard_id', '')}".rstrip()
+            return f"Saving the draft {str(args.get('dashboard_id', '')).replace('_', ' ')}".rstrip()
     return f"Using the tool {name}"

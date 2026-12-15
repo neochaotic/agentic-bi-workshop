@@ -328,8 +328,8 @@ def test_tool_calls_read_as_business_steps(catalog):
     assert text == "Querying Net revenue by Channel for Year 2026 (official metrics)"
     assert "BigQuery data agent" in describe_call(catalog, "ask_data_agent", {})
     assert (
-        describe_call(catalog, "save_draft", {"dashboard_id": "returns"})
-        == "Designer: saving the draft returns"
+        describe_call(catalog, "save_draft", {"dashboard_id": "returns_by_reason"})
+        == "Saving the draft returns by reason"
     )
     assert describe_call(catalog, "explain_term", {"term": "NPS"}) == "Reading “NPS” in the business glossary"
     many = {"metrics": ["net_revenue", "orders", "refunds", "gross_margin"]}
