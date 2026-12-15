@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { api, type Answer, type Chart, type Engine, type Filters, type Info } from "./api";
+import { api, type Answer, type Chart, type Engine, type Filters, type Info, type QueryResult } from "./api";
 
 interface Message { role: "user" | "model"; text: string; answer?: Answer; error?: boolean; engine: Engine }
 
@@ -98,8 +98,10 @@ export function Chat({ info, questions, dashboard, filters, chart, onClearChart,
   );
 }
 
-/** Shows which metrics the answer used, and the exact SQL it ran. */
+/** Shows which metrics the answer used, and every query it ran: who wrote the
+ * SQL (our semantic layer or the BigQuery data agent), what it returned, and the SQL. */
 function Provenance({ answer }: { answer: Answer }) {
+  const [wide, setWide] = useState(false);
   const ids = [...new Set(answer.queries.flatMap((q) => (q.model === "bigquery-data-agent" ? [] : q.columns)))];
   return (
     <div className="provenance">
@@ -108,15 +110,82 @@ function Provenance({ answer }: { answer: Answer }) {
         {answer.delegated && <span className="tag explore" title="Part of this answer is SQL written by the BigQuery data agent, not an official metric">exploratory</span>}
       </span>
       <details>
-        <summary>See the SQL ({answer.queries.length})</summary>
-        {answer.queries.map((q, i) => (
-          <pre key={i} className="sql" title={q.model === "bigquery-data-agent" ? "written by the BigQuery data agent" : `model ${q.model}`}>
-            {q.model === "bigquery-data-agent" ? "-- BigQuery data agent\n" : ""}
-            {q.sql}
-          </pre>
-        ))}
+        <summary>See the SQL ({answer.queries.length} {answer.queries.length === 1 ? "query" : "queries"})</summary>
+        <button className="link open-wide" onClick={() => setWide(true)}>Open in a wide view</button>
+        <ol className="queries">
+          {answer.queries.map((q, i) => <QueryCard key={i} q={q} n={i + 1} />)}
+        </ol>
       </details>
+      {wide && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-label="The SQL behind this answer" onClick={() => setWide(false)}>
+          <div className="overlay-panel" onClick={(e) => e.stopPropagation()}>
+            <header className="overlay-head">
+              <h2>The SQL behind this answer</h2>
+              <button className="ghost" onClick={() => setWide(false)} autoFocus>Close</button>
+            </header>
+            <p className="muted small">
+              Official numbers come from SQL that our semantic layer compiles from the metric YAML; the agent only
+              picks metrics and filters. Exploratory numbers come from SQL the BigQuery data agent wrote itself.
+            </p>
+            <ol className="queries wide">
+              {answer.queries.map((q, i) => <QueryCard key={i} q={q} n={i + 1} open />)}
+            </ol>
+          </div>
+        </div>
+      )}
       <span className="muted small">{answer.model}</span>
     </div>
   );
+}
+
+function QueryCard({ q, n, open = false }: { q: QueryResult; n: number; open?: boolean }) {
+  const [rows, setRows] = useState(open);
+  const [copied, setCopied] = useState(false);
+  const agent = q.model === "bigquery-data-agent";
+  const copy = () => {
+    void navigator.clipboard?.writeText(q.sql).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  };
+  return (
+    <li className={agent ? "query agent" : "query"}>
+      <div className="query-head">
+        <span className="query-n">{n}</span>
+        <span className={agent ? "badge explore" : "badge official"}>
+          {agent ? "SQL written by the BigQuery data agent" : `Semantic layer · model ${q.model}`}
+        </span>
+        <span className="muted small">
+          {q.rows.length} {q.rows.length === 1 ? "row" : "rows"}
+          {q.bytes_processed > 0 && ` · ${formatBytes(q.bytes_processed)} read`}
+        </span>
+        <span className="query-actions">
+          {q.rows.length > 0 && (
+            <button className="link" onClick={() => setRows(!rows)}>{rows ? "Hide rows" : "Rows"}</button>
+          )}
+          <button className="link" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+        </span>
+      </div>
+      <pre className="sql">{q.sql}</pre>
+      {rows && (
+        <div className="query-rows">
+          <table>
+            <thead><tr>{q.columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+            <tbody>
+              {q.rows.slice(0, 10).map((r, i) => (
+                <tr key={i}>{r.map((v, j) => <td key={j}>{v === null ? "∅" : String(v)}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+          {q.rows.length > 10 && <p className="muted small">first 10 of {q.rows.length} rows</p>}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function formatBytes(n: number): string {
+  if (n >= 2 ** 30) return `${(n / 2 ** 30).toFixed(2)} GB`;
+  if (n >= 2 ** 20) return `${(n / 2 ** 20).toFixed(0)} MB`;
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
 }

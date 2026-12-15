@@ -88,3 +88,24 @@ details summary { color: var(--brand); font-weight: 600; cursor: pointer; }
 /* a chart waiting for new filters: keep the old numbers, dimmed */
 .card.refreshing > :not(.card-head) { opacity: 0.45; transition: opacity 0.15s; }
 .card.refreshing .card-head h2::after { content: " · updating…"; font-weight: 400; color: var(--text-muted); font-size: 0.8em; }
+
+/* every query behind an answer: who wrote it, what it returned, the SQL */
+.queries { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.query { border: 1px solid var(--border); border-left: 3px solid var(--brand); border-radius: 8px; background: var(--surface); overflow: hidden; }
+.query.agent { border-left-color: var(--accent); }
+.query-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; }
+.query-n { font-weight: 700; color: var(--text-muted); }
+.badge { border-radius: 6px; padding: 2px 6px; font-size: 11px; font-weight: 600; }
+.badge.official { background: color-mix(in srgb, var(--brand) 12%, transparent); color: var(--brand); }
+.badge.explore { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); }
+.query-actions { margin-left: auto; display: flex; gap: 10px; }
+.query .sql { border-radius: 0; max-height: 260px; overflow: auto; }
+.query-rows { padding: 6px 8px; overflow-x: auto; }
+.query-rows table { border-collapse: collapse; font-size: 11px; }
+.query-rows th, .query-rows td { padding: 2px 8px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+.open-wide { display: inline-block; margin-top: 6px; }
+.overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 0.45); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 24px; }
+.overlay-panel { background: var(--surface); color: var(--text); border-radius: 12px; width: min(1100px, 100%); max-height: 100%; overflow: auto; padding: 16px 20px; white-space: normal; }
+.overlay-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.overlay-head h2 { margin: 0; font-size: 18px; }
+.queries.wide .sql { white-space: pre; max-height: 420px; font-size: 13px; }
