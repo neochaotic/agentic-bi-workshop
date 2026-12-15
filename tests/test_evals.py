@@ -15,7 +15,7 @@ def test_question_bank_is_well_formed():
     import yaml
 
     bank = yaml.safe_load(Path("adk/evals/question_bank.yaml").read_text())
-    assert len(bank) >= 20
+    assert len(bank) >= 30
     for item in bank:
         assert item["kind"] and item["question"] and item["expect"], item
-    assert len({i["kind"] for i in bank}) >= 8  # many kinds of question, not one
+    assert len({i["kind"] for i in bank}) >= 15  # many kinds of question, not one

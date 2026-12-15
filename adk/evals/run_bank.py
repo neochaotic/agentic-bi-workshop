@@ -19,11 +19,13 @@ import yaml
 HERE = Path(__file__).parent
 
 
-def ask(client: httpx.Client, question: str, session: str, engine: str) -> tuple[dict, float]:
+def ask(client: httpx.Client, question: str, session: str, engine: str, context: dict) -> tuple[dict, float]:
     t0 = time.monotonic()
+    body = {"question": question, "session_id": session, "engine": engine, "dashboard": "", "filters": {}}
+    body.update(context)  # dashboard, chart and filters, as if asked from a chart
     r = client.post(
         "/api/ask",
-        json={"question": question, "session_id": session, "engine": engine, "dashboard": "", "filters": {}},
+        json=body,
         headers={"X-Mirante": "1"},
     )
     took = time.monotonic() - t0
@@ -50,7 +52,7 @@ def main() -> None:
                 continue
             session = uuid.uuid4().hex  # each item starts a fresh conversation
             for n, question in enumerate([item["question"], *item.get("then", [])]):
-                body, took = ask(client, question, session, args.engine)
+                body, took = ask(client, question, session, args.engine, item.get("context") or {})
                 tag = "exploratory" if body.get("delegated") else "official"
                 sqls = len(body.get("queries") or [])
                 head = f"## {i}. [{item['kind']}] {question}" if n == 0 else f"### then: {question}"

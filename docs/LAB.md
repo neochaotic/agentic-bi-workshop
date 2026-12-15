@@ -461,6 +461,29 @@ memory. Under each answer, **See the SQL** shows exactly what ran.
 the same questions: it writes its own SQL, guided by the glossary and the
 verified queries. Compare its answers and its SQL with the semantic agent's.
 
+> 🔹 **Optional: explore like an analyst.** Reload the page and keep one
+> conversation going, each question building on the last. A route that works:
+>
+> 1. *What stands out in 2026?* The agent finds the planted problems by
+>    itself. Pick one and ask *why*, then *since when*, then *where*.
+> 2. *How long did the Goiânia store take to reach the older mall stores?*
+>    (the ramp-up of a new store)
+> 3. *How does the category mix change between the stores, the website and the
+>    app?*
+> 4. *Which categories are bought together in the same order?* (the data
+>    agent writes this one)
+> 5. *How does the average ticket change by loyalty tier?* and *Do younger
+>    customers pay differently?*
+> 6. *Do customers who bought with a promotion return more?* Here the honest
+>    answer is "not really": a good agent says so instead of forcing an
+>    insight.
+> 7. *Go back to the second question: what was the answer?* (the session
+>    remembers)
+>
+> Check one number of each answer with **See the SQL**. More questions, by
+> kind, are in `adk/evals/question_bank.yaml`; `uv run python
+> adk/evals/run_bank.py` asks them all and writes a report.
+
 ### Task 16. Ask the agent for a dashboard
 
 ⏱ about 6 min · commands: the designer takes 1 to 2 min

@@ -11,9 +11,8 @@ base AS (
 SELECT
   customer_id,
   g.city, g.state, g.region,
-  CASE WHEN u(k || 'age') < 0.18 THEN '18-24' WHEN u(k || 'age') < 0.45 THEN '25-34' WHEN u(k || 'age') < 0.70 THEN '35-44'
-       WHEN u(k || 'age') < 0.88 THEN '45-59' ELSE '60+' END AS age_band,
-  CASE WHEN u(k || 't') < 0.55 THEN 'Basic' WHEN u(k || 't') < 0.85 THEN 'Silver' WHEN u(k || 't') < 0.97 THEN 'Gold' ELSE 'Platinum' END AS loyalty_tier,
+  age_band(customer_id) AS age_band,
+  loyalty_tier(customer_id) AS loyalty_tier,
   -- members joined before the data starts, so no purchase comes before its signup
   DATE_SUB(DATE '${start}', INTERVAL 1 + CAST(u(k || 's') * 1460 AS INT64) DAY) AS signup_date,
   CASE WHEN u(k || 'a') < 0.40 THEN 'In store' WHEN u(k || 'a') < 0.65 THEN 'Search' WHEN u(k || 'a') < 0.80 THEN 'Social'

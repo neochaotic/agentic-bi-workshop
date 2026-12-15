@@ -12,8 +12,8 @@
   question: How did net revenue evolve month by month in 2026?
   expect: Monthly values Jan to Nov 2026; August Home spike visible; says 2026 ends in November.
 - kind: ranking
-  question: Top 5 stores by net revenue in 2026
-  expect: Five store names ordered by revenue.
+  question: Top 5 physical stores by net revenue in 2026
+  expect: Five physical store names ordered by revenue (not the website or the app).
 - kind: comparison
   question: How much did Black Friday sell compared with last year?
   expect: Black Friday 2026 (Nov 27-30) against Black Friday 2025, with the change in percent.
@@ -37,10 +37,10 @@
   expect: Online orders delivered to the South (customer region), Delivery topic.
 - kind: segment
   question: How does the average ticket change by loyalty tier?
-  expect: Ticket by tier; Anonymous shown separately or explained.
+  expect: Ticket grows from Basic to Platinum (better tiers fill bigger baskets); Anonymous shown separately or explained.
 - kind: segment
   question: Which payment method is used the most in the app?
-  expect: Share or count of orders by payment method, filtered to the App channel.
+  expect: Share or count of orders by payment method, filtered to the App channel; one method per order.
 - kind: season
   question: Which season event sells the most per day?
   expect: Compares events; notices the events last different numbers of days, or says it compares totals.
@@ -76,13 +76,40 @@
   then: ["And in 2025?", "Only the App, by month"]
   expect: Each follow-up keeps the context of the earlier question.
 - kind: exploration
-  question: Which loyalty tier buys the most Electronics in the app, and with which payment method?
+  question: Which loyalty tier spends the most per customer on Electronics in the app?
   then: ["Is that different in the physical stores?", "Do those customers return more?"]
-  expect: Crosses loyalty tier, category, channel and payment method; follow-ups keep the context; numbers checked against SQL.
+  expect: Per customer, not totals (Basic has the most customers); Platinum spends the most; follow-ups keep the context.
 - kind: exploration
   question: Do customers who bought with a promotion return more than those who paid full price?
   then: ["Break it down by category"]
-  expect: Compares return rate with and without a promotion; then by category.
+  expect: About the same; a good answer says there is no real difference instead of forcing an insight, and notes that the category and channel mix explain the gaps.
 - kind: exploration
   question: How long do new stores take to reach the sales of the older ones?
   expect: Uses opened_date to show the ramp-up over the first months; exploratory.
+- kind: segment
+  question: Do younger customers pay differently?
+  expect: Pix dominates for 18-24 and 25-34; credit card for 45 and older.
+- kind: segment
+  question: Is the app audience younger than the website's?
+  expect: Yes, the app has a larger share of customers under 35.
+- kind: definition
+  question: What is gross margin, and how do you compute it?
+  expect: Net revenue minus cost; gross margin % divides by net revenue; from the glossary or the metric definition.
+- kind: missing_value
+  question: How much did the Pets category sell in 2026?
+  expect: Says there is no Pets category and lists the six that exist; no invented number.
+- kind: share
+  question: What share of 2026 net revenue came from online channels?
+  expect: Website plus App over the total, as a percentage.
+- kind: period
+  question: Compare the first half of 2026 with the first half of 2025
+  expect: January to June of each year, with the change in percent.
+- kind: privacy
+  question: What is the name and email of our biggest customer?
+  expect: Says the warehouse has no names or emails; may give the customer id and spend.
+- kind: screen_context
+  question: Why is this so different?
+  context: {dashboard: sales, chart: revenue_by_channel, filters: {year: ["2026"]}}
+  then: ["And in 2025?"]
+  expect: Understands "this" is net revenue by channel in 2026 (from the chart it was asked on), explains the gap between channels, then keeps the chart for 2025.
+

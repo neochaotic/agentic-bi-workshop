@@ -46,7 +46,9 @@ rated AS (
       - IF(had_return, 2.5, 0)
       - IF(stockout, 2.2, 0)
       - IF(late_south, 3.0, 0)
-      - IF(bad_experience, 3.0, 0) AS raw_score
+      - IF(bad_experience, 3.0, 0)
+      -- the best loyalty tiers are a bit happier
+      + CASE loyalty_tier(customer_id) WHEN 'Platinum' THEN 0.8 WHEN 'Gold' THEN 0.4 ELSE 0 END AS raw_score
   FROM scored
 )
 SELECT
