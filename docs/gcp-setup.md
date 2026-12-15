@@ -92,9 +92,15 @@ done
 | `cloudaicompanion.user` | use Gemini for Google Cloud, which the data agent needs |
 | `aiplatform.user` | call Gemini on Vertex AI from the semantic agent |
 
-To give access to one dataset only instead of the whole project, grant
-`roles/bigquery.dataViewer` on the dataset in the BigQuery console
-(Sharing › Permissions) and keep `bigquery.jobUser` on the project.
+To give access to one dataset only instead of the whole project (what LAB.md
+does for the Cloud Run service account), skip `roles/bigquery.dataViewer` above,
+keep `bigquery.jobUser` on the project, and grant read access on the dataset
+with SQL:
+
+```bash
+bq query --project_id="$PROJECT_ID" --use_legacy_sql=false \
+  "GRANT \`roles/bigquery.dataViewer\` ON SCHEMA \`$PROJECT_ID.$DATASET\` TO '$MEMBER'"
+```
 
 ## 4. Sign in for the app
 
