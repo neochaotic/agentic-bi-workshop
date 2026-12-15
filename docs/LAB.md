@@ -952,7 +952,7 @@ app's.
 ⏱ Task: 8 min · ⚙️ Commands: the designer takes about 20 to 40 s, or up to 2 min when the model is busy
 
 Reload the page. The empty chat offers four dashboards to build. Click
-**Returns**, which sends this request:
+**Returns**, which sends this request straight to the `designer`:
 
 ```
 Build a dashboard about returns: where, which categories and why.
@@ -964,8 +964,13 @@ wait.
 
 **Check:** the chat shows the designer's steps, and when it finishes the
 dashboard opens by itself as a new tab marked **Draft**, with its own pages. The
-answer keeps a button **Open the draft** to come back to it. The designer chooses the title and the charts, so
-they change from run to run.
+answer keeps a button **Open the draft** to come back to it. The designer chooses
+the title and the charts, so they change from run to run.
+
+The buttons are shortcuts: you can also ask in your own words, in your language,
+like `Crie um dashboard sobre devoluções por categoria e por motivo`. Say
+"dashboard" or "page", so the `analyst` knows to call the `designer`. It takes
+some seconds more, since it goes through the analyst first.
 
 Review it like a person who signs it:
 
