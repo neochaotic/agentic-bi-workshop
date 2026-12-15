@@ -19,9 +19,9 @@ before Part 4 if you can.
 
 **Before you start** you need:
 
-* a Google account, and a Google Cloud project where you are **Owner** with
-  billing on, or a billing account to create one (your instructor may give
-  you either);
+* a Google account, and a Google Cloud project with **billing on** where you
+  are **Owner** (your instructor gives you one, or you create it before the
+  lab in the console);
 * Chrome or another current browser. Nothing is installed on your computer:
   everything runs in Cloud Shell.
 
@@ -69,26 +69,10 @@ you know it has not hung.
 2. Click **Activate Cloud Shell** (the `>_` icon, top right) and wait for the
    prompt. The first `gcloud` command may open a window that asks you to
    authorize: click **Authorize**.
-3. 🔹 **Optional, only if you do not have a project yet:** this block creates
-   one with a new id and links it to the first billing account you can use.
-   ⏱ commands: about 30 s
-
-   ```bash
-   gcloud billing accounts list --filter=open=true --format='table(name,displayName)'
-   BILLING=$(gcloud billing accounts list --filter=open=true --format='value(name)' --limit=1)
-   NEW_ID=bi-lab-$(date +%m%d)-$(openssl rand -hex 2)
-   gcloud projects create "$NEW_ID" --name="Agentic BI lab" \
-     && gcloud billing projects link "$NEW_ID" --billing-account="$BILLING" \
-     && gcloud config set project "$NEW_ID"
-   ```
-
-   If you have more than one billing account, the first one listed is used;
-   to pick another, run the link line again with its id from the table.
-
-4. Look at the prompt: your project id is in parentheses, like
+3. Look at the prompt: your project id is in parentheses, like
    `you@cloudshell:~ (bi-lab-ana-123)$`. If it is missing or it is another
    project, select yours with `gcloud config set project` and its id.
-5. Save your settings. Nothing to replace here: the block uses the project
+4. Save your settings. Nothing to replace here: the block uses the project
    Cloud Shell has selected.
 
 ```bash
@@ -105,13 +89,13 @@ source ~/mirante.env
 echo "settings saved"
 else
 unset CLOUDSDK_CORE_PROJECT
-echo "NO PROJECT: cannot open '$PROJECT_ID'. Select yours (step 4) and run this block again."
+echo "NO PROJECT: cannot open '$PROJECT_ID'. Select yours (step 3) and run this block again."
 fi
 ```
 
 **Check:** it prints your project id and `ACTIVE`, then `settings saved`. If
 it says `NO PROJECT`, no project is selected, or the id is wrong or belongs to
-another account: do step 4, then run the block again.
+another account: do step 3, then run the block again.
 
 `~/mirante.env` keeps your settings, and makes every `gcloud` command use this
 project. Cloud Shell disconnects after about 40 minutes without use and forgets
@@ -129,8 +113,9 @@ source ~/mirante.env
 gcloud billing projects describe "$PROJECT_ID" --format='value(billingEnabled)'
 ```
 
-**Check:** it prints `True`. If it prints `False`, link a billing account
-(step 3 of Task 1). BigQuery and Gemini do not work without it.
+**Check:** it prints `True`. If it prints `False`, the project has no
+billing account: ask your instructor, or link one in the console (**Billing** ›
+**Link a billing account**). BigQuery and Gemini do not work without it.
 
 ### Task 3. Turn on the APIs
 
