@@ -79,6 +79,26 @@ it("sends a question from a card with what it is about, as ids and members", asy
   expect(sent).toHaveBeenLastCalledWith(expect.objectContaining({ question: "Why?", dashboard: "sales", chart: "margin", drill, member: "2026-08", filters: { year: ["2026"] } }), expect.any(Function), expect.any(AbortSignal));
 });
 
+it("sends a typed question about the member picked on a chart", async () => {
+  const sent = vi.spyOn(api, "askStream").mockResolvedValue({ text: "ok", model: "fake", queries: [] });
+  Element.prototype.scrollIntoView = () => {};
+  window.matchMedia ??= (() => ({ matches: true })) as never;
+  const ref = createRef<ChatHandle>();
+  const chart: Chart = { id: "margin", title: "Margin", type: "bar", width: 6, metrics: ["m"], dimensions: ["category"] };
+  render(
+    <Chat ref={ref} info={{ source: "sample", agent: true, agent_model: "fake", data_agent: true }} questions={[]} model={{ metrics: {}, dimensions: {}, questions: [] }} busy={false} onBusy={() => {}}
+      dashboard="sales" filters={{}} chart={chart} drill={[]} onClearChart={() => {}} onOpenDashboard={() => {}} />,
+  );
+  act(() => ref.current!.focus("Home"));
+  expect(screen.getByText("Margin › Home")).toBeTruthy();
+  const box = screen.getByPlaceholderText("Ask about Home…");
+  fireEvent.change(box, { target: { value: "Why so low?" } });
+  fireEvent.submit(box.closest("form")!);
+  await screen.findByText("ok");
+  expect(sent).toHaveBeenLastCalledWith(expect.objectContaining({ question: "Why so low?", chart: "margin", member: "Home" }), expect.any(Function), expect.any(AbortSignal));
+  expect(screen.getByText("Margin")).toBeTruthy(); // the next question is about the chart again
+});
+
 it("shows each step while the agents work, then keeps them under the answer", async () => {
   let finish: (a: Answer) => void = () => {};
   vi.spyOn(api, "askStream").mockImplementation((_body, onStep) => {

@@ -171,7 +171,7 @@ export function App() {
                 onFilter={(d, member) => changeFilters({ ...filters, [d]: member === null ? [] : [member] })}
                 chat={info.agent ? {
                   busy,
-                  open: (chart) => { setAskChart(chart); chat.current?.focus(); },
+                  open: (chart, member) => { setAskChart(chart); chat.current?.focus(member); },
                   ask: (chart, question, member) => {
                     setAskChart(chart);
                     chat.current?.ask(question, { chart, drill: drills[chart.id] ?? TOP, member });

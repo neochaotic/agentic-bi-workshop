@@ -26,6 +26,7 @@ const byCategory = rows("category", "bar", [["Home", 0.214], ["Toys", 0.3]]);
 const byStore = rows("store", "bar", [["Recife", 0.1]]);
 
 const ask = vi.fn();
+const open = vi.fn();
 const onFilter = vi.fn();
 let query: ReturnType<typeof vi.spyOn>;
 
@@ -36,7 +37,7 @@ function Card({ chart: c = chart, start = {}, chat = true }: { chart?: Chart; st
     <>
       <button onClick={() => setFilters({ year: ["2025"] })}>2025</button>
       <ChartCard dashboard="sales" chart={c} model={model} filters={filters} drill={drill} onDrill={setDrill} onFilter={onFilter}
-        chat={chat ? { busy: false, open: () => {}, ask } : undefined} />
+        chat={chat ? { busy: false, open, ask } : undefined} />
     </>
   );
 }
@@ -85,6 +86,14 @@ it("sends a ready question about the member, and one about the chart", async () 
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.click(screen.getByText("Did the sale pay off?"));
   expect(ask).toHaveBeenLastCalledWith(chart, "Did the sale pay off?");
+});
+
+it("opens the chat about the member for a question the person types", async () => {
+  render(<Card />);
+  fireEvent.click(await screen.findByText("first bar"));
+  fireEvent.click(screen.getByRole("button", { name: "Ask something else about Home…" }));
+  expect(open).toHaveBeenLastCalledWith(chart, "Home");
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it("works from the keyboard through the table: open, move, Esc, focus back", async () => {

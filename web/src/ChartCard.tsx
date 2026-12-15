@@ -15,7 +15,7 @@ interface Props {
   onDrill: (drill: Step[]) => void;
   onFilter: (dimension: string, member: string | null) => void;
   /** What the card can do with the chat; undefined when the agent is off. */
-  chat?: { busy: boolean; open: (chart: Chart) => void; ask: (chart: Chart, question: string, member?: string) => void };
+  chat?: { busy: boolean; open: (chart: Chart, member?: string) => void; ask: (chart: Chart, question: string, member?: string) => void };
 }
 
 type Pick = { member: string; value: unknown; anchor: DOMRect; from: HTMLElement };
@@ -135,6 +135,7 @@ export function ChartCard({ dashboard, chart, model, filters, drill, onDrill, on
             onFilter(dimension!, filters[dimension!]?.includes(pick.member) ? null : pick.member);
           }}
           onAsk={(q) => { close(true); chat!.ask(chart, q, pick.member); }}
+          onAskOther={chat ? () => { close(false); chat.open(chart, pick.member); } : undefined}
           onClose={close} />
       )}
     </section>
