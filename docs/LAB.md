@@ -65,7 +65,7 @@ you can.
 | 7. Under the hood | the ADK dev UI: each step the agents take |
 | 8. Clean up | everything deleted |
 
-It takes about **70 minutes** at a relaxed pace. The setup that teaches
+It takes about **75 minutes** at a relaxed pace. The setup that teaches
 nothing by itself (the APIs, the tools, the packages, the web build, the
 service accounts and a first Cloud Run deploy) runs as a **warm-up** in the
 background from Task 3 on, about 4 to 6 minutes, while you follow the

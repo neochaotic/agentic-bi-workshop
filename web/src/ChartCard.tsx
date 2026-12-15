@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type Chart, type Filters, type Model, type QueryResult, type Step } from "./api";
-import { buildOption, themeColors } from "./chart";
+import { buildOption, themeColors, tidy } from "./chart";
 import { allOf, chartQuestions, dimensionOf, memberQuestions, nextDimensions } from "./drill";
 import { EChart } from "./EChart";
 import { formatKpi, formatValue } from "./format";
@@ -37,7 +37,7 @@ export function ChartCard({ dashboard, chart, model, filters, drill, onDrill, on
     setLoading(true); // the old numbers stay, dimmed, until the new ones arrive
     api.chart(dashboard, chart.id, filters, drill).then(
       (r) => {
-        if (live) { setRes(r); setLoading(false); }
+        if (live) { setRes(tidy(r, r.columns.filter((c) => !(c in model.metrics)).length)); setLoading(false); }
       },
       (e: Error) => {
         if (live) { setError(e.message); setRes(null); setLoading(false); }
