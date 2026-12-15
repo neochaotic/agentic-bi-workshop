@@ -1,0 +1,94 @@
+# A dashboard is a list of charts. Each chart only names metrics and
+# dimensions from models/*.yaml: there is no SQL in this file.
+title: Maré retail
+question: How is the business doing this year?
+model: sales
+
+filters:
+  - dimension: year
+    default: ["2026"]
+  - dimension: channel
+  - dimension: region
+
+charts:
+  - id: headline
+    title: Headline numbers
+    type: kpi
+    width: 12
+    metrics: [net_revenue, gross_margin_pct, orders, average_ticket, return_rate]
+
+  - id: revenue_by_month
+    title: Net revenue by month
+    type: line
+    width: 7
+    metrics: [net_revenue]
+    dimensions: [month]
+    ask:
+      - Which month sold the most, and why?
+      - How does this year compare with last year, month by month?
+
+  - id: revenue_by_channel
+    title: Net revenue by channel
+    type: bar
+    width: 5
+    metrics: [net_revenue]
+    dimensions: [channel]
+    order_by: -net_revenue
+    ask:
+      - Which channel grows the fastest compared with last year?
+      - Which channel has the highest average ticket?
+
+  - id: margin_by_category
+    title: Gross margin % by category
+    type: bar
+    width: 6
+    metrics: [gross_margin_pct]
+    dimensions: [category]
+    order_by: -gross_margin_pct
+    ask:
+      - Why is the Home margin so low?
+      - Did the Home Mega Sale pay off?
+
+  - id: returns_by_category
+    title: Return rate by category
+    type: bar
+    width: 6
+    metrics: [return_rate]
+    dimensions: [category]
+    order_by: -return_rate
+    ask:
+      - Is the Fashion return rate higher online than in stores?
+      - What are the main return reasons for Fashion?
+
+  - id: stockouts_by_store
+    title: Stores with the most stockouts
+    type: bar
+    width: 6
+    model: inventory
+    metrics: [stockout_rate]
+    dimensions: [store]
+    order_by: -stockout_rate
+    limit: 8
+    ask:
+      - Which category is out of stock in the Recife stores?
+      - Did the stockouts hurt sales in Recife?
+
+  - id: nps_by_month
+    title: NPS by month
+    type: line
+    width: 6
+    model: nps
+    metrics: [nps]
+    dimensions: [month]
+    ask:
+      - Why did NPS drop in Q3?
+      - Which customer region has the lowest NPS?
+
+  - id: top_stores
+    title: Stores
+    type: table
+    width: 12
+    metrics: [net_revenue, orders, average_ticket, gross_margin_pct]
+    dimensions: [store]
+    order_by: -net_revenue
+    limit: 15

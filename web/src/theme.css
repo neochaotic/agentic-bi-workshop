@@ -1,0 +1,68 @@
+/*
+ * All colors live here. Change a value and both the screen and the charts
+ * follow (the charts read these variables at draw time, see chart.ts).
+ * Workshop exercise: make it yours.
+ */
+:root {
+  --brand: #0f5c55;
+  --brand-strong: #0a403b;
+  --on-brand: #ffffff;
+  --accent: #f2a93b;
+  --on-accent: #0e1c19;
+  --header: #0e1c19;
+  --header-text: #f4f6f3;
+  --header-muted: #a9bdb7;
+  --header-chip: #1d3530;
+  --bg: #f4f6f3;
+  --surface: #ffffff;
+  --surface-alt: #eef2ef;
+  --text: #15211e;
+  --text-muted: #55665f;
+  --border: #dde4df;
+  --border-strong: #cbd5cf;
+  --good: #1b7a4e;
+  --bad: #a6461a;
+  --tag-bg: #fff4e5;
+  --tag-text: #7a4300;
+
+  /* Chart series, in order. Teal and orange differ in lightness too. */
+  --series-1: #0f5c55;
+  --series-2: #c8691c;
+  --series-3: #5a4fb0;
+  --series-4: #2f8f6f;
+  --series-5: #a3345f;
+  --series-6: #6b6f1d;
+
+  --font-body: "Inter", system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Inter", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --radius: 12px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --brand: #5fc2b4;
+    --brand-strong: #8fd9cd;
+    --on-brand: #0e1715;
+    --accent: #f2a93b;
+    --header: #08100e;
+    --header-chip: #16231f;
+    --bg: #0e1715;
+    --surface: #16231f;
+    --surface-alt: #1d2d28;
+    --text: #e6eeea;
+    --text-muted: #9fb3ac;
+    --border: #2a3b36;
+    --border-strong: #3a4e48;
+    --good: #5fd1a2;
+    --bad: #f0936a;
+    --tag-bg: #3a2a12;
+    --tag-text: #f6c98a;
+    --series-1: #5fc2b4;
+    --series-2: #e8936a;
+    --series-3: #b3a8f5;
+    --series-4: #7fd6a8;
+    --series-5: #f090b5;
+    --series-6: #c9cd6a;
+  }
+}

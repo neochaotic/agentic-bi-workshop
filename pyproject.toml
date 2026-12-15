@@ -1,0 +1,43 @@
+[project]
+name = "mirante-bi"
+version = "0.1.0"
+description = "A small agentic BI app for a hands-on workshop."
+requires-python = ">=3.14"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = [
+  "fastapi",
+  "uvicorn",
+  "pyyaml",
+  "google-cloud-bigquery",
+  "google-genai",
+  "mcp",
+  "google-cloud-dataplex>=2.22.0",
+  "google-cloud-geminidataanalytics>=0.13.7",
+  "google-cloud-resource-manager>=1.19.0",
+  "google-adk>=2.16.1",
+]
+
+[project.optional-dependencies]
+# `make adk-eval` only: ADK's evaluation module and its judge
+eval = ["google-adk[eval]>=2.16.1"]
+
+[project.scripts]
+mirante = "mirante.__main__:main"
+
+[dependency-groups]
+dev = ["pytest", "pytest-asyncio", "httpx", "ruff"]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 110
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.uv.build-backend]
+module-name = "mirante"

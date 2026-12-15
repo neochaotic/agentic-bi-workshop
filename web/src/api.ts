@@ -1,0 +1,62 @@
+// Calls to the server. The browser only sends ids and filter values:
+// metric definitions and SQL stay on the server.
+
+export type Filters = Record<string, string[]>;
+
+export interface Metric { label: string; format: "number" | "currency" | "percent"; description?: string }
+export interface Dimension { label: string; type: string; description?: string }
+export interface Model { metrics: Record<string, Metric>; dimensions: Record<string, Dimension>; questions: string[] }
+
+export interface Chart {
+  id: string;
+  title: string;
+  type: "kpi" | "bar" | "line" | "table";
+  width: number;
+  metrics: string[];
+  dimensions: string[] | null;
+  ask?: string[];
+}
+export interface Dashboard {
+  id: string;
+  title: string;
+  question?: string;
+  filters: { dimension: string; label: string; default: string[] | null }[];
+  charts: Chart[];
+  draft?: boolean;
+}
+export interface DashboardRef { id: string; title: string; draft: boolean }
+export interface QueryResult { model: string; columns: string[]; rows: unknown[][]; sql: string; source: string; bytes_processed: number; verified_query?: string }
+export interface Info { source: string; agent: boolean; agent_model: string; data_agent: boolean }
+export type Engine = "semantic" | "bigquery";
+export interface Answer { text: string; model: string; queries: QueryResult[]; delegated?: boolean; drafts?: string[] }
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, init);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail ?? `HTTP ${res.status}`);
+  return body as T;
+}
+
+// Every call that changes something carries this header; the server refuses
+// those without it, so another site cannot make the browser call us (CSRF).
+const SAME_APP = { "X-Mirante": "1" };
+
+const post = (body: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json", ...SAME_APP },
+  body: JSON.stringify(body),
+});
+
+export const api = {
+  info: () => call<Info>("/api/info"),
+  model: () => call<Model>("/api/model"),
+  dashboards: () => call<DashboardRef[]>("/api/dashboards"),
+  dashboard: (id: string) => call<Dashboard>(`/api/dashboards/${encodeURIComponent(id)}`),
+  chart: (dash: string, chart: string, filters: Filters) =>
+    call<QueryResult>(`/api/dashboards/${encodeURIComponent(dash)}/charts/${encodeURIComponent(chart)}`, post({ filters })),
+  publish: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}/publish`, { method: "POST", headers: SAME_APP }),
+  discard: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}`, { method: "DELETE", headers: SAME_APP }),
+  values: (dimension: string) => call<unknown[]>(`/api/dimensions/${encodeURIComponent(dimension)}/values`),
+  ask: (body: { question: string; session_id: string; dashboard: string; chart?: string; filters: Filters; engine: Engine }) =>
+    call<Answer>("/api/ask", post(body)),
+};

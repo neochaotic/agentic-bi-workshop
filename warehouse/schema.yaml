@@ -1,0 +1,133 @@
+# Descriptions of every table and column in the workshop warehouse.
+# `mirante dw describe` writes them to BigQuery (and so to Knowledge Catalog),
+# and the BigQuery data agent reads them too: one source for all of them.
+dataset_description: >-
+  Fictional omnichannel retailer "Maré" (48 stores in Brazil, a website and an app),
+  January 2024 to November 2026. Star schema: dim_* are dimensions, fct_* are facts.
+  All data is generated; no real people or companies.
+
+tables:
+  dim_date:
+    description: One row per calendar day, with the retail calendar events.
+    columns:
+      date_key: Calendar day. Joins to every fact's date_key.
+      year: Calendar year.
+      quarter: Calendar quarter, 1 to 4.
+      month: Month number, 1 to 12.
+      year_month: Month as YYYY-MM.
+      month_name: Month name in English.
+      week_start: Monday of the week.
+      day_name: Weekday name in English.
+      is_weekend: True on Saturday and Sunday.
+      season_event: Retail event of the day (Black Friday, Christmas, Mother's Day, Back to School), or null.
+
+  dim_store:
+    description: Sales channels. Physical stores have store_id >= 100; store_id 1 is the website and 2 is the app.
+    columns:
+      store_id: Store or online channel id.
+      store_name: Display name.
+      channel: Store, Website or App.
+      store_format: Street, Mall or Online.
+      city: City of a physical store; null online.
+      state: Brazilian state (UF) of a physical store; null online.
+      region: "Region of the STORE: Southeast, South, Northeast, Center-West, North, or Online for the website and app. For where a customer lives or an online order is delivered, use dim_customer.region."
+      size_m2: Sales floor area in square meters; null online.
+      opened_date: Date the store or channel opened.
+      traffic_factor: Relative traffic used by the data generator. Not a business measure.
+
+  dim_product:
+    description: Product catalog, 1,500 products in six categories.
+    columns:
+      product_id: Product id.
+      sku: Stock keeping unit code.
+      category: Electronics, Home, Fashion, Beauty, Sports or Toys.
+      subcategory: Subcategory within the category.
+      brand: Brand name (fictional).
+      product_name: Display name.
+      list_price: Regular selling price per unit, in BRL.
+      unit_cost: Cost per unit paid to the supplier, in BRL.
+      is_top_seller: True for the 35 best sellers of each category; these are tracked in fct_inventory_weekly.
+
+  dim_customer:
+    description: Loyalty program members. Anonymous store purchases have no customer.
+    columns:
+      customer_id: Customer id.
+      city: Home city.
+      state: Home state (UF).
+      region: "Region where the CUSTOMER lives, which is where online orders are delivered. Use it for delivery questions; dim_store.region is the store."
+      age_band: Age group.
+      loyalty_tier: Basic, Silver, Gold or Platinum.
+      signup_date: Date the customer joined the loyalty program, always before their first purchase (2020 to 2023).
+      acquisition_channel: How the customer first found the retailer.
+
+  dim_promotion:
+    description: Promotions with their dates, discount and target category (null means every category).
+    columns:
+      promotion_id: Promotion id.
+      promotion_name: Display name.
+      promotion_type: Percent off, Bundle or Coupon.
+      category: Target product category; null when it applies to everything.
+      discount_pct: Discount as a fraction of the list price (0.25 = 25%).
+      start_date: First day of the promotion.
+      end_date: Last day of the promotion.
+
+  fct_sales:
+    description: >-
+      One row per order line (about 17.5 million rows), partitioned by date_key. Amounts in BRL.
+      Returns are recorded on the line they refer to (returned_quantity, refund_amount).
+    columns:
+      order_id: Order id, as text. An order has one or more lines.
+      line_number: Line number within the order.
+      date_key: Day of the sale. Partition column.
+      sold_at: "Moment of the sale, a TIMESTAMP in UTC. For the local hour of the sale use sold_hour_local (or EXTRACT(HOUR FROM sold_at AT TIME ZONE 'America/Sao_Paulo'))."
+      sold_hour_local: Hour of the day of the sale in Brazil (America/Sao_Paulo), 0 to 23. Use it for questions about the time of day.
+      store_id: Store or online channel that sold it.
+      customer_id: Loyalty customer, or null for an anonymous store purchase.
+      product_id: Product sold.
+      promotion_id: Promotion applied to the line, or null.
+      payment_method: Credit card, Pix, Debit card or Gift card.
+      quantity: Units sold.
+      unit_price: List price per unit at the time of sale.
+      gross_amount: quantity times unit_price, before discounts.
+      discount_amount: Discount given on the line.
+      net_amount: Amount charged, gross_amount minus discount_amount.
+      cost_amount: Cost of the units sold.
+      returned_quantity: "Units later returned; 0 when nothing was returned. Returns come 2 to 22 days after the sale, so sales of the last three weeks of the data (from about 2026-11-09) still have few returns: leave them out when comparing return rates."
+      refund_amount: Amount refunded for the returned units.
+      return_reason: Wrong size, Defective or Changed mind; null when not returned.
+      return_date: Day of the return; null when not returned.
+
+  fct_inventory_weekly:
+    description: Weekly stock position of the top sellers in each physical store.
+    columns:
+      week_start: Monday of the week. Partition column.
+      store_id: Physical store.
+      product_id: Product (top sellers only).
+      units_sold: Units sold in the store that week.
+      stockout_days: Days in the week the product was out of stock (0 to 7).
+      on_hand_units: Units in stock at the end of the week.
+
+  fct_nps:
+    description: Net Promoter Score survey answers, sent a few days after about 3% of identified orders.
+    columns:
+      survey_id: Survey answer id.
+      order_id: Order the survey is about.
+      date_key: Day the survey was answered. Partition column.
+      store_id: Store or online channel of the order.
+      customer_id: Customer who answered.
+      score: Answer to "How likely are you to recommend us?", 0 to 10.
+      main_topic: Main topic of the comment (Delivery, Returns, Price, Product availability, ...).
+
+# How the tables join. The data agent gets them as its join rules.
+relationships:
+  - {from: fct_sales.date_key, to: dim_date.date_key}
+  - {from: fct_sales.store_id, to: dim_store.store_id}
+  - {from: fct_sales.product_id, to: dim_product.product_id}
+  - {from: fct_sales.customer_id, to: dim_customer.customer_id, join: left, note: null for anonymous store purchases}
+  - {from: fct_sales.promotion_id, to: dim_promotion.promotion_id, join: left, note: null without a promotion}
+  - {from: fct_inventory_weekly.week_start, to: dim_date.date_key}
+  - {from: fct_inventory_weekly.store_id, to: dim_store.store_id}
+  - {from: fct_inventory_weekly.product_id, to: dim_product.product_id}
+  - {from: fct_nps.date_key, to: dim_date.date_key}
+  - {from: fct_nps.store_id, to: dim_store.store_id}
+  - {from: fct_nps.customer_id, to: dim_customer.customer_id}

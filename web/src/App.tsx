@@ -1,0 +1,128 @@
+import { useEffect, useMemo, useState } from "react";
+import { api, type Chart, type Dashboard, type DashboardRef, type Filters, type Info, type Model } from "./api";
+import { ChartCard } from "./ChartCard";
+import { Chat } from "./Chat";
+
+export function App() {
+  const [info, setInfo] = useState<Info | null>(null);
+  const [model, setModel] = useState<Model | null>(null);
+  const [dash, setDash] = useState<Dashboard | null>(null);
+  const [list, setList] = useState<DashboardRef[]>([]);
+  const [filters, setFilters] = useState<Filters>({});
+  const [askChart, setAskChart] = useState<Chart | null>(null);
+  const [error, setError] = useState("");
+
+  async function open(id?: string) {
+    const all = await api.dashboards();
+    setList(all);
+    if (all.length === 0) throw new Error("No dashboards found in dashboards/");
+    const wanted = id ?? decodeURIComponent(location.hash.slice(1));
+    const d = await api.dashboard(all.some((x) => x.id === wanted) ? wanted : all[0].id);
+    history.replaceState(null, "", `#${d.id}`); // a link to the page opens this dashboard
+    setDash(d);
+    setAskChart(null);
+    setFilters(Object.fromEntries(d.filters.map((f) => [f.dimension, f.default ?? []])));
+  }
+  const openOrFail = (id?: string) => open(id).catch((e: Error) => setError(e.message));
+
+  useEffect(() => {
+    Promise.all([api.info(), api.model()])
+      .then(([i, m]) => {
+        setInfo(i);
+        setModel(m);
+        return open();
+      })
+      .catch((e: Error) => setError(e.message));
+  }, []);
+
+  async function review(action: "publish" | "discard") {
+    if (!dash) return;
+    try {
+      await (action === "publish" ? api.publish(dash.id) : api.discard(dash.id));
+      await open(action === "publish" ? dash.id : undefined);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  if (error) return <p className="error page">{error}</p>;
+  if (!info || !model || !dash) return <p className="muted page">Loading…</p>;
+
+  return (
+    <>
+      <header className="top">
+        <div className="brand">
+          <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+            <circle cx="14" cy="14" r="12" fill="none" stroke="var(--accent)" strokeWidth="2.5" />
+            <path d="M8 17 L12.5 12.5 L16 15.5 L21 9.5" fill="none" stroke="var(--header-text)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span className="brand-name">Mirante BI</span>
+          <span className="badge">workshop</span>
+        </div>
+        <label className="picker">
+          <span className="sr-only">Dashboard</span>
+          <select value={dash.id} onChange={(e) => void openOrFail(e.target.value)}>
+            {list.map((d) => <option key={d.id} value={d.id}>{d.title}{d.draft ? " (draft)" : ""}</option>)}
+          </select>
+        </label>
+        <span className="source">data: {info.source}</span>
+      </header>
+      <div className="layout">
+        <main className="main">
+          {dash.draft && (
+            <div className="draft-bar" role="status">
+              <span><strong>Draft</strong> written by the designer agent. Review the charts, then publish it or throw it away.</span>
+              <span className="draft-actions">
+                <button className="accent" onClick={() => void review("publish")}>Publish</button>
+                <button className="link" onClick={() => void review("discard")}>Discard</button>
+              </span>
+            </div>
+          )}
+          <div className="title-row">
+            <div>
+              <h1>{dash.title}</h1>
+              {dash.question && <p className="muted">{dash.question}</p>}
+            </div>
+            <FilterBar dash={dash} model={model} filters={filters} onChange={setFilters} />
+          </div>
+          <div className="grid">
+            {dash.charts.map((c) => (
+              <ChartCard key={c.id} dashboard={dash.id} chart={c} model={model} filters={filters}
+                onAsk={info.agent || info.data_agent ? setAskChart : undefined} />
+            ))}
+          </div>
+        </main>
+        <Chat info={info} questions={model.questions} dashboard={dash.id} filters={filters} chart={askChart} onClearChart={() => setAskChart(null)} onOpenDashboard={(id) => void openOrFail(id)} />
+      </div>
+    </>
+  );
+}
+
+function FilterBar({ dash, model, filters, onChange }: { dash: Dashboard; model: Model; filters: Filters; onChange: (f: Filters) => void }) {
+  return (
+    <div className="filters">
+      {dash.filters.map((f) => (
+        <FilterSelect key={f.dimension} id={f.dimension} label={f.label || model.dimensions[f.dimension]?.label}
+          value={filters[f.dimension]?.[0] ?? ""}
+          onChange={(v) => onChange({ ...filters, [f.dimension]: v ? [v] : [] })} />
+      ))}
+    </div>
+  );
+}
+
+function FilterSelect({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
+  const [values, setValues] = useState<string[]>([]);
+  useEffect(() => {
+    api.values(id).then((vs) => setValues(vs.map(String)), () => setValues([]));
+  }, [id]);
+  const options = useMemo(() => (value && !values.includes(value) ? [value, ...values] : values), [value, values]);
+  return (
+    <label className="filter">
+      {label}
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">All</option>
+        {options.map((v) => <option key={v} value={v}>{v}</option>)}
+      </select>
+    </label>
+  );
+}

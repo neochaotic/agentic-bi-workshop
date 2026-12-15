@@ -1,0 +1,170 @@
+{
+  "eval_set_id": "retail_stories",
+  "name": "Retail stories",
+  "description": "The stories planted in the warehouse; each answer must find its story.",
+  "eval_cases": [
+    {
+      "evalId": "channel_growth",
+      "conversation": [
+        {
+          "invocationId": "channel_growth",
+          "userContent": {
+            "parts": [
+              {
+                "text": "Which channel grows the fastest?"
+              }
+            ],
+            "role": "user"
+          },
+          "finalResponse": {
+            "parts": [
+              {
+                "text": "App is the fastest-growing channel: about +38% in net revenue from January to November 2026 against the same months of 2025, ahead of Website (about +23%) and Store (about +5%)."
+              }
+            ],
+            "role": "model"
+          },
+          "creationTimestamp": 0.0
+        }
+      ],
+      "creationTimestamp": 0.0,
+      "finalSessionState": {}
+    },
+    {
+      "evalId": "home_mega_sale",
+      "conversation": [
+        {
+          "invocationId": "home_mega_sale",
+          "userContent": {
+            "parts": [
+              {
+                "text": "Did the Home Mega Sale pay off?"
+              }
+            ],
+            "role": "user"
+          },
+          "finalResponse": {
+            "parts": [
+              {
+                "text": "No. In August 2026 Home net revenue went up, but the gross margin turned negative: the discount sold Home below cost."
+              }
+            ],
+            "role": "model"
+          },
+          "creationTimestamp": 0.0
+        }
+      ],
+      "creationTimestamp": 0.0,
+      "finalSessionState": {}
+    },
+    {
+      "evalId": "fashion_returns",
+      "conversation": [
+        {
+          "invocationId": "fashion_returns",
+          "userContent": {
+            "parts": [
+              {
+                "text": "Is Fashion returned more online than in stores?"
+              }
+            ],
+            "role": "user"
+          },
+          "finalResponse": {
+            "parts": [
+              {
+                "text": "Yes. Fashion bought online is returned about 18% of the time, against about 6% in the physical stores."
+              }
+            ],
+            "role": "model"
+          },
+          "creationTimestamp": 0.0
+        }
+      ],
+      "creationTimestamp": 0.0,
+      "finalSessionState": {}
+    },
+    {
+      "evalId": "recife_stockout",
+      "conversation": [
+        {
+          "invocationId": "recife_stockout",
+          "userContent": {
+            "parts": [
+              {
+                "text": "What is out of stock in Recife?"
+              }
+            ],
+            "role": "user"
+          },
+          "finalResponse": {
+            "parts": [
+              {
+                "text": "Electronics, from June 2026: the Recife stores have a much higher Electronics stockout rate since then."
+              }
+            ],
+            "role": "model"
+          },
+          "creationTimestamp": 0.0
+        }
+      ],
+      "creationTimestamp": 0.0,
+      "finalSessionState": {}
+    },
+    {
+      "evalId": "nps_drop",
+      "conversation": [
+        {
+          "invocationId": "nps_drop",
+          "userContent": {
+            "parts": [
+              {
+                "text": "Why did NPS drop in Q3 2026?"
+              }
+            ],
+            "role": "user"
+          },
+          "finalResponse": {
+            "parts": [
+              {
+                "text": "NPS fell for online orders delivered to customers in the South, and the detractors' comments are mostly about Delivery."
+              }
+            ],
+            "role": "model"
+          },
+          "creationTimestamp": 0.0
+        }
+      ],
+      "creationTimestamp": 0.0,
+      "finalSessionState": {}
+    },
+    {
+      "evalId": "store_hours",
+      "conversation": [
+        {
+          "invocationId": "store_hours",
+          "userContent": {
+            "parts": [
+              {
+                "text": "At what time of day do people buy in the physical stores?"
+              }
+            ],
+            "role": "user"
+          },
+          "finalResponse": {
+            "parts": [
+              {
+                "text": "Mostly in the afternoon, peaking around 15h, local time. This is exploratory: it came from the BigQuery data agent, not from an official metric."
+              }
+            ],
+            "role": "model"
+          },
+          "creationTimestamp": 0.0
+        }
+      ],
+      "creationTimestamp": 0.0,
+      "finalSessionState": {}
+    }
+  ],
+  "creation_timestamp": 0.0
+}

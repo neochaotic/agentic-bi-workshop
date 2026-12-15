@@ -1,0 +1,67 @@
+# Customer satisfaction surveys.
+name: nps
+description: Net Promoter Score survey answers after identified orders.
+
+source: |
+  `{dataset}.fct_nps` AS n
+  JOIN `{dataset}.dim_date` AS d ON d.date_key = n.date_key
+  JOIN `{dataset}.dim_store` AS st ON st.store_id = n.store_id
+  JOIN `{dataset}.dim_customer` AS c ON c.customer_id = n.customer_id
+
+questions:
+  - How is NPS trending by month?
+  - Why did NPS drop in the South?
+
+
+# Questions with the request that answers them. The data agent gets them as
+# verified queries (compiled to SQL by the semantic layer).
+examples:
+  - question: NPS by month in 2026
+    metrics: [nps, responses]
+    dimensions: [month]
+    filters: {year: ["2026"]}
+  - question: NPS of online orders by customer region in Q3 2026
+    metrics: [nps, detractor_share]
+    dimensions: [customer_region]
+    filters: {quarter: ["2026-Q3"], channel: [Website, App]}
+  - question: Main topics of detractors' comments in the South in 2026
+    metrics: [responses, detractor_share]
+    dimensions: [topic]
+    filters: {customer_region: [South], year: ["2026"]}
+
+dimensions:
+  year: {label: Year, sql: d.year, type: int, prune: {column: n.date_key, by: year}}
+  quarter: {label: Quarter, sql: "FORMAT('%d-Q%d', d.year, d.quarter)"}
+  month: {label: Month, sql: d.year_month, prune: {column: n.date_key, by: month}}
+  channel: {label: Channel, sql: st.channel}
+  store: {label: Store, sql: st.store_name}
+  region:
+    label: Store region
+    sql: st.region
+    description: Region of the store that made the sale. It is "Online" for the website and the app; for where the customer lives, use customer_region.
+  customer_region:
+    label: Customer region
+    sql: c.region
+    description: Region where the customer who answered lives, which is where online orders are delivered. Use it for delivery problems.
+    synonyms: [região do cliente, região de entrega, delivery region]
+  loyalty_tier: {label: Loyalty tier, sql: c.loyalty_tier}
+  topic: {label: Main topic, sql: n.main_topic, synonyms: [motivo, assunto]}
+
+metrics:
+  nps:
+    label: NPS
+    description: Percent promoters (9-10) minus percent detractors (0-6), from -100 to 100.
+    sql: ROUND(100 * SAFE_DIVIDE(COUNTIF(n.score >= 9) - COUNTIF(n.score <= 6), COUNT(*)), 1)
+    synonyms: [net promoter score, satisfação]
+    notes: A number from -100 to 100, not a percentage.
+  responses:
+    label: Responses
+    sql: COUNT(*)
+  average_score:
+    label: Average score
+    sql: ROUND(AVG(n.score), 2)
+  detractor_share:
+    label: Detractors
+    description: Share of answers from 0 to 6.
+    sql: ROUND(SAFE_DIVIDE(COUNTIF(n.score <= 6), COUNT(*)), 4)
+    format: percent

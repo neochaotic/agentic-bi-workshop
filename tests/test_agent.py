@@ -1,0 +1,284 @@
+from typing import Any
+
+import pytest
+from google.adk.models import BaseLlm, LlmResponse
+from google.adk.tools import FunctionTool, ToolContext
+from google.genai import types
+from pydantic import Field
+
+from mirante.agent import DATA_AGENT_MODEL, MAX_STEPS, Agents, pin_data_agent, record_data_agent
+
+
+class Script(BaseLlm):
+    """A fake model: each call returns the next scripted content, per agent."""
+
+    model: str = "fake"
+    steps: dict[str, list[types.Content]] = Field(default_factory=dict)
+    seen: list[Any] = Field(default_factory=list)
+
+    async def generate_content_async(self, llm_request, stream=False):
+        self.seen.append(llm_request)
+        agent = "explorer" if "You explore" in str(llm_request.config.system_instruction) else "analyst"
+        yield LlmResponse(content=self.steps[agent].pop(0))
+
+
+def call(name, **args):
+    return types.Content(
+        role="model", parts=[types.Part(function_call=types.FunctionCall(name=name, args=args))]
+    )
+
+
+def text(t):
+    return types.Content(role="model", parts=[types.Part(text=t)])
+
+
+def responses(llm, n):
+    """The function responses the model saw on its n-th call."""
+    return [p.function_response for c in llm.seen[n].contents for p in c.parts if p.function_response]
+
+
+async def test_analyst_answers_with_the_tools_numbers(catalog):
+    llm = Script(
+        steps={
+            "analyst": [
+                call(
+                    "query_metrics",
+                    metrics=["net_revenue"],
+                    dimensions=["category"],
+                    filters={"year": ["2026"]},
+                ),
+                text("Fashion."),
+            ]
+        }
+    )
+    ans = await Agents(llm, catalog).ask("top category?", "dashboard Store sales")
+    assert ans.text == "Fashion." and len(ans.queries) == 1 and not ans.delegated
+    assert "category" in ans.queries[0].sql  # the answer carries the SQL it ran
+    assert responses(llm, 1)[-1].response["rows"]
+
+
+async def test_tool_errors_go_back_to_the_model(catalog):
+    llm = Script(steps={"analyst": [call("query_metrics", metrics=["profit"]), text("No profit metric.")]})
+    await Agents(llm, catalog).ask("profit?")
+    assert "valid:" in responses(llm, 1)[-1].response["error"]
+
+
+async def test_each_question_starts_fresh_but_the_session_remembers(catalog):
+    llm = Script(
+        steps={"analyst": [call("query_metrics", metrics=["orders"]), text("1."), text("Same as before.")]}
+    )
+    agents = Agents(llm, catalog)
+    first = await agents.ask("orders?", session_id="s1")
+    second = await agents.ask("and again?", session_id="s1")
+    assert len(first.queries) == 1 and second.queries == []
+    said = " ".join(p.text or "" for c in llm.seen[-1].contents for p in c.parts)
+    assert "orders?" in said  # ADK sent the earlier turns
+
+
+async def test_analyst_answers_on_its_last_step(catalog):
+    steps = [call("query_metrics", metrics=["orders"]) for _ in range(MAX_STEPS - 1)]
+    llm = Script(steps={"analyst": [*steps, text("Here is what I found.")]})
+    ans = await Agents(llm, catalog).ask("loop")
+    assert ans.text == "Here is what I found." and len(ans.queries) == MAX_STEPS - 1
+    assert not llm.seen[-1].config.tools  # the last call could only answer
+
+
+# The explorer, with a fake in place of ADK's DataAgentToolset.
+
+GDA_RESPONSE = {
+    "status": "SUCCESS",
+    "response": [
+        {"data": {"generatedSql": "SELECT sku FROM fct_sales"}},
+        {"Data Retrieved": {"headers": ["sku"], "rows": [["A-1"]]}},
+        {"text": {"parts": ["A-1 sells most."], "textType": "FINAL_RESPONSE"}},
+    ],
+}
+ASKED: list[dict] = []
+
+
+def ask_data_agent(data_agent_name: str, query: str) -> dict:
+    """Asks a question to a data agent."""
+    ASKED.append({"data_agent_name": data_agent_name, "query": query})
+    return GDA_RESPONSE
+
+
+def fake_explorer_tools(name="projects/p/locations/global/dataAgents/retail"):
+    return [FunctionTool(ask_data_agent)], pin_data_agent(name), record_data_agent
+
+
+async def test_analyst_delegates_exploration_to_the_explorer(catalog):
+    ASKED.clear()
+    llm = Script(
+        steps={
+            "analyst": [call("explorer", request="best selling sku in Recife?"), text("A-1 (exploratory).")],
+            "explorer": [
+                call("ask_data_agent", data_agent_name="other", query="best sku in Recife?"),
+                text("A-1."),
+            ],
+        }
+    )
+    ans = await Agents(llm, catalog, explorer_tools=fake_explorer_tools()).ask("best sku in Recife?")
+    assert ASKED == [
+        {"data_agent_name": "projects/p/locations/global/dataAgents/retail", "query": "best sku in Recife?"}
+    ]
+    assert ans.text == "A-1 (exploratory)." and ans.delegated
+    assert [q.model for q in ans.queries] == [DATA_AGENT_MODEL] and ans.queries[0].rows == [["A-1"]]
+
+
+async def test_bigquery_engine_runs_the_explorer_directly(catalog):
+    llm = Script(steps={"explorer": [call("ask_data_agent", data_agent_name="", query="q"), text("A-1.")]})
+    agents = Agents(llm, catalog, explorer_tools=fake_explorer_tools())
+    ans = await agents.ask("q", engine="bigquery")
+    assert ans.model == DATA_AGENT_MODEL and ans.queries[0].sql.startswith("SELECT")
+
+
+async def test_no_explorer_without_a_data_agent(catalog):
+    agents = Agents(Script(), catalog)
+    assert not agents.data_agent and [t.name for t in agents.analyst.tools] == [
+        "query_metrics",
+        "list_metrics",
+    ]
+    with pytest.raises(ValueError):
+        await agents.ask("q", engine="bigquery")
+
+
+def test_record_ignores_other_tools():
+    class T:
+        name = "other"
+
+    assert record_data_agent(T(), {}, None, GDA_RESPONSE) is None  # type: ignore[arg-type]
+
+
+_ = ToolContext  # imported for readers: tools receive it by name
+
+
+async def test_designer_drafts_a_dashboard_for_the_analyst(catalog, tmp_path):
+    from mirante.designer import Drafts
+
+    bad = "title: Returns\nmodel: sales\ncharts:\n  - {id: a, type: pie, metrics: [return_rate]}\n"
+    good = bad.replace("pie", "kpi")
+
+    class Both(Script):
+        async def generate_content_async(self, llm_request, stream=False):
+            self.seen.append(llm_request)
+            who = (
+                "designer"
+                if "You design dashboards" in str(llm_request.config.system_instruction)
+                else "analyst"
+            )
+            yield LlmResponse(content=self.steps[who].pop(0))
+
+    llm = Both(
+        steps={
+            "analyst": [
+                call("designer", request="a returns dashboard"),
+                text("Draft returns_overview is ready."),
+            ],
+            "designer": [
+                call("check_dashboard", dashboard_yaml=bad),
+                call("save_draft", dashboard_id="returns_overview", dashboard_yaml=good),
+                text("Saved returns_overview."),
+            ],
+        }
+    )
+    agents = Agents(llm, catalog, drafts=Drafts(catalog, tmp_path, tmp_path / "drafts"))
+    ans = await agents.ask("make me a returns dashboard")
+    assert ans.drafts == ["returns_overview"] and catalog.dashboards["returns_overview"].draft
+    errors = next(r.response for r in responses(llm, 2) if r.name == "check_dashboard")["errors"]
+    assert "charts[0].type" in errors[0]  # the designer saw what to fix
+
+
+def test_each_agent_has_its_own_step_budget():
+    from types import SimpleNamespace
+
+    from mirante.agent import answer_on_last_step, start_step_count
+
+    state: dict = {}
+    analyst = SimpleNamespace(agent_name="analyst", state=state)
+    designer = SimpleNamespace(agent_name="designer", state=state)
+
+    def request():
+        return SimpleNamespace(config=SimpleNamespace(tools=["t"]), tools_dict={"t": 1}, contents=[])
+
+    start_step_count(analyst)
+    for _ in range(MAX_STEPS - 1):
+        answer_on_last_step(analyst, request())
+    start_step_count(designer)  # the designer starts at zero, not where the analyst is
+    r = request()
+    answer_on_last_step(designer, r)
+    assert r.config.tools == ["t"]
+    r = request()
+    answer_on_last_step(analyst, r)  # the analyst's own last step
+    assert r.config.tools is None
+
+
+async def test_bigquery_errors_go_back_to_the_model(catalog, monkeypatch):
+    from mirante.agent import semantic_tools
+
+    async def boom(_req):
+        raise RuntimeError("Query exceeded limit for bytes billed")
+
+    monkeypatch.setattr(catalog, "query", boom)
+    query_metrics = semantic_tools(catalog)[0].func
+    got = await query_metrics(metrics=["orders"], tool_context=None)
+    assert "bytes billed" in got["error"]
+
+
+async def test_old_sessions_are_dropped(catalog, monkeypatch):
+    import mirante.agent as agent_mod
+
+    monkeypatch.setattr(agent_mod, "MAX_SESSIONS", 1)
+    llm = Script(steps={"analyst": [text("a"), text("b")]})
+    agents = Agents(llm, catalog)
+    await agents.ask("q1", session_id="s1")
+    await agents.ask("q2", session_id="s2")
+    gone = await agents.sessions.get_session(app_name="mirante", user_id="workshop", session_id="s1")
+    assert gone is None
+
+
+def test_record_finds_every_sql_wherever_it_is_nested():
+    from types import SimpleNamespace
+
+    class T:
+        name = "ask_data_agent"
+
+    ctx = SimpleNamespace(state={})
+    resp = {
+        "response": [
+            {"data": {"query": {"generatedSql": "SELECT 1"}}},
+            {"Data Retrieved": {"headers": ["a"], "rows": [[1]]}},
+            {"data": {"generatedSql": "SELECT 2"}},
+            {"Data Retrieved": "Intermediate result omitted"},
+        ]
+    }
+    record_data_agent(T(), {}, ctx, resp)  # type: ignore[arg-type]
+    assert [q["sql"] for q in ctx.state["queries"]] == ["SELECT 1", "SELECT 2"]
+    assert ctx.state["queries"][0]["rows"] == [[1]] and ctx.state["delegated"]
+
+
+def test_record_finds_the_verified_query_of_the_fast_path():
+    from types import SimpleNamespace
+
+    class T:
+        name = "ask_data_agent"
+
+    ctx = SimpleNamespace(state={})
+    ex = {"naturalLanguageQuestion": "Net revenue by month in 2026", "sqlQuery": "SELECT 3"}
+    step = {"data": {"matchedQuery": {"exampleQuery": ex}}}
+    resp = {
+        "response": [
+            {"text": {"parts": ["thinking"]}},
+            step,
+            {"data": {"bigQueryJob": {"jobId": "job_1"}}},
+            {"Data Retrieved": {"headers": ["month"], "rows": [["2026-01"]]}},
+            {
+                "text": {"parts": ["done"]},
+                "citation": {"sources": [{"id": "fast_path_verified_query", "exampleQuery": ex}]},
+            },
+            step,  # the agent repeats the same steps
+        ]
+    }
+    record_data_agent(T(), {}, ctx, resp)  # type: ignore[arg-type]
+    assert [q["sql"] for q in ctx.state["queries"]] == ["SELECT 3"]
+    assert ctx.state["queries"][0]["verified_query"] == "Net revenue by month in 2026"
+    assert ctx.state["queries"][0]["rows"] == [["2026-01"]]
