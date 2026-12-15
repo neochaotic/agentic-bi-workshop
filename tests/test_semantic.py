@@ -136,3 +136,12 @@ def test_big_ids_reach_the_browser_as_text():
 
     assert _plain(7822336275180605214) == "7822336275180605214"
     assert _plain(42) == 42 and _plain(Decimal("1.5")) == 1.5 and _plain(True) is True
+
+
+def test_filter_values_may_be_numbers_and_odd_years_do_not_crash(catalog):
+    from mirante.semantic import Request
+
+    r = Request(metrics=["net_revenue"], filters={"year": [2026], "month": "2026-01"})
+    assert r.filters == {"year": ["2026"], "month": ["2026-01"]}
+    q = catalog.model("sales").compile(Request(metrics=["net_revenue"], filters={"month": ["0000-01"]}))
+    assert "@" in q.sql  # still a parameterised filter, only without pruning

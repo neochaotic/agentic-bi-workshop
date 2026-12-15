@@ -158,3 +158,22 @@ pages:
     d, errors = check(text, catalog)
     assert not errors  # a person may still write it
     assert [e.split(" has ")[0] for e in pages_without_a_chart(d)] == ["page 'Dull'"]
+
+
+def test_publish_and_discard_at_once_never_fail_with_a_500(catalog, drafts):
+    from concurrent.futures import ThreadPoolExecutor
+
+    for round_ in range(20):
+        id_ = f"race_{round_}"
+        drafts.save(id_, GOOD)
+
+        def act(action, id_=id_):
+            try:
+                getattr(drafts, action)(id_)
+                return action
+            except DraftError:
+                return "refused"
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(act, ["publish", "discard", "publish", "discard"]))
+        assert results.count("refused") == 3  # exactly one action wins, the others get a clear 409

@@ -9,6 +9,9 @@ it("formats metric values", () => {
   expect(formatValue(28.3, "number")).toBe("28.3");
   expect(formatValue(2.64, "number")).toBe("2.64");
   expect(formatValue(null, "number")).toBe("—");
+  expect(formatValue(7.84, "number")).toBe("7.84"); // average score, not "8"
+  expect(formatValue(12, "number")).toBe("12");
+  expect(formatValue(853.481, "currency")).toBe("R$853.48"); // a ticket keeps its cents
 });
 
 it("formats axis values compactly", () => {

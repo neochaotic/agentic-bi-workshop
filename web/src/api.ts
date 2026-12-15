@@ -78,7 +78,8 @@ export const api = {
   publish: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}/publish`, { method: "POST", headers: SAME_APP }),
   discard: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}`, { method: "DELETE", headers: SAME_APP }),
   term: (id: string) => call<Term>(`/api/terms/${encodeURIComponent(id)}`),
-  values: (dimension: string) => call<unknown[]>(`/api/dimensions/${encodeURIComponent(dimension)}/values`),
+  values: (dimension: string, dashboard: string) =>
+    call<unknown[]>(`/api/dimensions/${encodeURIComponent(dimension)}/values?dashboard=${encodeURIComponent(dashboard)}`),
   ask: (body: AskBody) => call<Answer>("/api/ask", post(body)),
   /** The same answer, with a step for each tool call while the agents work. */
   askStream: async (body: AskBody, onStep: (s: AgentStep) => void, signal?: AbortSignal): Promise<Answer> => {
@@ -90,7 +91,7 @@ export const api = {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.detail ?? `The app did not answer (HTTP ${res.status}). Wait a few seconds and ask again.`);
     }
-    if (!res.body) return api.ask(body);
+    if (!res.body) throw new Error("the browser cannot read the answer as it arrives: reload and ask again");
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
     for (;;) {

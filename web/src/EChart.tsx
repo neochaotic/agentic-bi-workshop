@@ -11,10 +11,12 @@ interface Props {
   label: string;
   /** Called with the row that was clicked, where its mark is, and the element that keeps the focus. */
   onPick?: (row: number, anchor: DOMRect, from: HTMLElement) => void;
+  /** Height in pixels; bar charts grow with their rows so every label stays readable. */
+  height?: number;
 }
 
 /** A thin React wrapper around ECharts. */
-export function EChart({ option, label, onPick }: Props) {
+export function EChart({ option, label, onPick, height }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const picked = useRef(onPick);
   picked.current = onPick; // the chart is drawn once per option; a click calls the latest handler
@@ -56,5 +58,5 @@ export function EChart({ option, label, onPick }: Props) {
       chart.dispose();
     };
   }, [option]);
-  return <div ref={el} className="echart" role="img" tabIndex={-1} aria-label={label} />;
+  return <div ref={el} className="echart" role="img" tabIndex={-1} aria-label={label} style={height ? { height } : undefined} />;
 }
