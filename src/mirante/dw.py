@@ -277,6 +277,7 @@ def _link_terms(s: Settings, number: str, gname: str, terms: dict) -> None:
 # and the data agent use, so the catalog never drifts from the numbers.
 
 OVERVIEW_KEY = "dataplex-types.global.overview"
+CONTACTS_KEY = "dataplex-types.global.contacts"
 
 # The same formulas again as fields, for programs: search and agents can read the metric
 # id, the SQL and the unit without parsing the overview's text.
@@ -450,7 +451,7 @@ def _set_aspects(catalog, entry: str, aspects: dict[str, dict]) -> None:
 
 def write_overviews(s: Settings, number: str, gname: str, spec: dict) -> None:
     """Overviews on the glossary, its categories, its terms and the warehouse tables,
-    and the calculation rule on the terms that are metrics."""
+    the owner of each term and the calculation rule of the metrics."""
     from google.api_core.exceptions import AlreadyExists, NotFound
     from google.cloud import dataplex_v1 as dp
 
@@ -475,6 +476,8 @@ def write_overviews(s: Settings, number: str, gname: str, spec: dict) -> None:
     ruled = 0
     for tid, t in spec["terms"].items():
         aspects = overview(term_overview(tid, spec, models))
+        owner = spec["categories"][t["category"]]["owner"]
+        aspects[CONTACTS_KEY] = {"identities": [{"role": "owner", "name": owner}]}
         if rule := calculation_rule(t, models):
             aspects[f"{number}.global.{RULE_TYPE_ID}"] = {"metrics": rule}
             ruled += 1
@@ -482,7 +485,7 @@ def write_overviews(s: Settings, number: str, gname: str, spec: dict) -> None:
     with ThreadPoolExecutor(max_workers=8) as pool:
         list(pool.map(lambda j: _set_aspects(catalog, *j), jobs))
     log(f"  overviews on the glossary, {len(spec['categories'])} categories and {len(spec['terms'])} terms")
-    log(f"  calculation rules on {ruled} terms")
+    log(f"  calculation rules on {ruled} terms, an owner on every term")
 
     sch = schema()
     group = f"projects/{number}/locations/{s.catalog_location}/entryGroups/@bigquery/entries"

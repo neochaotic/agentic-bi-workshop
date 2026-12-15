@@ -25,18 +25,24 @@ glossary:
     (models/*.yaml in the workshop repository) runs them, and the BigQuery data agent
     reads both. Terms are grouped by business domain.
 
+# owner: the team that answers for the terms of a domain (Contacts in the catalog).
+# These teams are fictional.
 categories:
   sales:
     display_name: Sales
+    owner: Comercial Maré
     overview: What was sold, for how much, and what came back. Measures are computed per order line of fct_sales.
   margin:
     display_name: Margin and pricing
+    owner: Pricing Maré
     overview: Discounts, promotions and the margin left after the cost of goods.
   customer:
     display_name: Customer
+    owner: CX Maré
     overview: Who buys, where they live, how loyal they are and how satisfied they are (NPS).
   operations:
     display_name: Operations
+    owner: Operações Maré
     overview: Stores, channels and stock of the best sellers.
 
 terms:

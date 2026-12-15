@@ -391,8 +391,9 @@ uv run mirante dw glossary
 **Check:** it prints `22 terms in 4 categories`, `linked terms to columns`
 (`27 new links` the first time), `linked related terms` (`21 new links` the
 first time), `overviews on the glossary, 4 categories and 22 terms`,
-`calculation rules on 12 terms` and `overviews on 8 tables`. If you run it again, both link lines say `0 new links`
-and the overviews are written again.
+`calculation rules on 12 terms, an owner on every term` and `overviews on 8
+tables`. If you run it again, both link lines say `0 new links` and the
+overviews are written again.
 
 🔹 **Optional:** in the console, open **Knowledge Catalog** › **Glossaries** ›
 **Retail workshop glossary** › **Sales** › **Average ticket**. A good catalog
@@ -400,6 +401,7 @@ entry answers the questions people ask before they trust a number:
 
 * **Description** and **Labels**: what it means, its domain and whether it is a
   metric or a dimension.
+* **Contacts**: the team that answers for the term (fictional teams here).
 * **Overview**: other names people use, the official formula from the semantic
   layer, how to read it and the mistakes to avoid, and an example question with
   the SQL the semantic layer writes for it.

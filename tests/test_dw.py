@@ -151,3 +151,8 @@ def test_glossary_examples_do_not_give_away_the_stories():
             assert set(ex["dimensions"]) <= {"channel", "loyalty_tier"} and ex["model"] == "sales", tid
         if ex and "return_rate" in ex["metrics"]:
             assert "category" not in ex["dimensions"], tid
+
+
+def test_every_domain_has_an_owner_and_no_email():
+    for cid, c in dw.glossary()["categories"].items():
+        assert c["owner"] and "@" not in c["owner"], cid
