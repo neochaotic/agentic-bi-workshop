@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, type Answer, type Chart, type Filters, type Info, type QueryResult } from "./api";
 
 interface Message { role: "user" | "model"; text: string; answer?: Answer; error?: boolean }
@@ -19,6 +19,15 @@ export function Chat({ info, questions, dashboard, filters, chart, onClearChart,
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [sessionId] = useState(() => crypto.randomUUID());
+  const list = useRef<HTMLDivElement>(null);
+
+  // Show what just arrived: a long answer from its first line, a new draft down to its button.
+  useEffect(() => {
+    const box = list.current;
+    const last = box?.lastElementChild as HTMLElement | null | undefined;
+    if (!box || !last || messages.length === 0) return;
+    box.scrollTop = last.querySelector(".draft-link") ? box.scrollHeight : last.offsetTop - box.offsetTop - 16;
+  }, [messages, busy]);
 
   async function ask(question: string) {
     if (!question.trim() || busy) return;
@@ -56,7 +65,7 @@ export function Chat({ info, questions, dashboard, filters, chart, onClearChart,
           <button className="link" onClick={onClearChart}>clear</button>
         </p>
       )}
-      <div className="messages" aria-live="polite">
+      <div className="messages" aria-live="polite" ref={list}>
         {!info.agent && (
           <p className="muted small">The agent is off. Set <code>MIRANTE_AGENT_MODEL</code> and a Gemini key or Vertex AI, then restart.</p>
         )}
