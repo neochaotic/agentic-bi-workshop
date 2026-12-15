@@ -111,3 +111,48 @@ def test_changes_need_the_same_app_header(catalog):
 def test_filter_values_work_for_return_reason(client):
     r = client.get("/api/dimensions/return_reason/values")
     assert r.status_code == 200 and r.json()
+
+
+def test_each_answer_prints_one_line(catalog, caplog):
+    import logging
+
+    with (
+        caplog.at_level(logging.INFO, logger="mirante"),
+        TestClient(
+            create_app(catalog, FakeAgents(), None),
+            base_url="http://localhost:8080",
+            headers={"X-Mirante": "1"},
+        ) as c,
+    ):
+        assert c.post("/api/ask", json={"question": "hi"}).status_code == 200
+    lines = [r.getMessage() for r in caplog.records if r.name == "mirante"]
+    assert len(lines) == 1 and lines[0].startswith("💬 question answered in") and "(analyst)" in lines[0]
+
+
+def test_who_answered():
+    from mirante.agent import Answer
+    from mirante.app import who_answered
+
+    a = Answer(text="", model="m", queries=[], delegated=True, drafts=["x"])
+    assert who_answered("semantic", a) == "analyst + explorer + designer"
+    assert who_answered("bigquery", a) == "data agent"
+
+
+@pytest.mark.parametrize(
+    ("env", "expected", "absent"),
+    [
+        ({"CLOUD_SHELL": "true"}, ["in Cloud Shell", "made-up sample numbers", "Web Preview", "Ctrl+C"], []),
+        ({}, ["on this machine", "http://127.0.0.1:8080", "Ctrl+C"], ["Web Preview"]),
+        ({"K_SERVICE": "mirante"}, ["on Cloud Run (service mirante)"], ["Ctrl+C"]),
+    ],
+)
+def test_banner_says_which_run_this_is(monkeypatch, env, expected, absent):
+    from mirante import console
+
+    for k in ("CLOUD_SHELL", "K_SERVICE"):
+        monkeypatch.delenv(k, raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    text = console.banner("127.0.0.1", 8080, "sample", "gemini-x", False)
+    assert text.startswith("✅ Mirante BI is running")
+    assert all(e in text for e in expected) and not any(a in text for a in absent)
