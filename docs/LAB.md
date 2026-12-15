@@ -171,30 +171,37 @@ gcloud projects get-iam-policy "$PROJECT_ID" \
 owner, your access may come through a group: ask your instructor. Otherwise,
 ask the project owner for the roles in [gcp-setup.md](gcp-setup.md#3-roles).
 
-### Task 5. Sign in for the app
+### Task 5. Check the app's credentials
 
-⏱ about 2 min · commands: a few seconds, plus the sign-in in your browser
+⏱ about 1 min · commands: a few seconds
 
-The app and its scripts use Application Default Credentials (ADC). Create them
-with your workshop account:
+The app and its scripts use Application Default Credentials (ADC). Cloud Shell
+already gives them your signed-in account, so there is nothing to sign in
+again. The block only names your project as the one that pays for the API
+calls (the quota project), and checks that the credentials work:
+
+```bash
+source ~/mirante.env
+grep -q GOOGLE_CLOUD_QUOTA_PROJECT ~/mirante.env || \
+  echo "export GOOGLE_CLOUD_QUOTA_PROJECT=$PROJECT_ID" >> ~/mirante.env
+source ~/mirante.env
+gcloud auth application-default print-access-token >/dev/null 2>&1 \
+  && echo "ADC ok, quota project $GOOGLE_CLOUD_QUOTA_PROJECT" \
+  || echo "NO ADC: do the sign-in below"
+```
+
+**Check:** it prints `ADC ok, quota project` and your project id.
+
+Only if it says `NO ADC` (or a later task fails with `default credentials were
+not found`), sign in and run the block above again. Open the link it prints,
+choose the **same account** as in Task 1, allow access, and paste the code
+back:
 
 ```bash
 source ~/mirante.env
 gcloud auth application-default login --no-launch-browser
-```
-
-Cloud Shell may warn that it already has credentials and ask whether to
-continue: answer `Y`. Open the link it prints, choose the **same account** as
-in Task 1, allow access, copy the code and paste it back into Cloud Shell.
-Then:
-
-```bash
-source ~/mirante.env
 gcloud auth application-default set-quota-project "$PROJECT_ID"
-gcloud auth application-default print-access-token >/dev/null && echo "ADC ok"
 ```
-
-**Check:** it prints `ADC ok`, and the quota project line names your project.
 
 **What you just did:** a project with billing, the APIs the lab uses, and the
 credentials the app uses to call BigQuery, Knowledge Catalog and Gemini.
@@ -766,8 +773,8 @@ Shell for something else afterwards, also remove your settings:
 |---|---|
 | `command not found: uv` or `mirante` after Cloud Shell restarted | `source ~/mirante.env`, then `cd ~/agentic-bi-workshop` |
 | `403` / `Permission denied` / `PERMISSION_DENIED` | Task 4: check the roles of the account in `gcloud auth list` |
-| `quota project` or `API not enabled` | Task 3, then Task 5 (`set-quota-project`) |
-| `default credentials were not found` or `Reauthentication is needed` | Cloud Shell restarted: Task 5 again |
+| `quota project` or `API not enabled` | Task 3, then Task 5 |
+| `default credentials were not found` or `Reauthentication is needed` | Task 5, with the sign-in at its end |
 | `Forbidden: host not allowed` or `origin not allowed` on port 8000 | start the dev UI with `make adk-web`, not with `adk web` |
 | errors with an account that is not your workshop account | Task 5 again: ADC belong to whoever signed in last |
 | `Address already in use` on 8080 | an app is still running: press `Ctrl+C` in its tab, or `pkill -f mirante` |
