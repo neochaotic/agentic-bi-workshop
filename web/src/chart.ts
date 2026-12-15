@@ -49,7 +49,9 @@ export function buildOption(chart: Chart, model: Model, res: QueryResult, colors
   return {
     color: colors.series,
     textStyle: { fontFamily: colors.font },
-    grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
+    grid: { left: 8, right: 16, top: metrics.length > 1 ? 36 : 16, bottom: 8, containLabel: true },
+    // two or more metrics: a key that says which colour is which
+    legend: metrics.length > 1 ? { top: 0, textStyle: { color: colors.text } } : undefined,
     tooltip: {
       trigger: "axis" as const,
       valueFormatter: (v: number) => formatValue(v, model.metrics[metrics[0]]?.format),

@@ -182,22 +182,29 @@ def create_app(
             log.warning("chart query failed: %s/%s: %s", id_, chart_id, e)
             raise HTTPException(502, f"query failed: {e}") from None
 
-    values_cache: dict[str, list] = {}  # the warehouse does not change while the app runs
+    values_cache: dict[tuple[str, str], list] = {}  # the warehouse does not change while the app runs
 
     @app.get("/api/dimensions/{dim}/values")
-    async def dimension_values(dim: str):
-        if dim in values_cache:
-            return values_cache[dim]
-        m = next((m for m in catalog.models.values() if dim in m.dimensions), None)
+    async def dimension_values(dim: str, dashboard: str = ""):
+        """The values a filter offers. They come from the dashboard's own model when it
+        has the dimension: the same "region" holds only physical stores in inventory."""
+        d_ = catalog.dashboards.get(dashboard)
+        own = catalog.models.get(d_.model) if d_ else None
+        if own is None or dim not in own.dimensions:
+            own = catalog.model() if dim in catalog.model().dimensions else None
+        m = own or next((m for m in catalog.models.values() if dim in m.dimensions), None)
         if m is None:
             raise HTTPException(404, "no such dimension")
+        key = (m.name, dim)
+        if key in values_cache:
+            return values_cache[key]
         d = m.dimensions[dim]
         metric = d.only_with[0] if d.only_with else next(iter(m.metrics))
         res = await catalog.query(
             Request(model=m.name, metrics=[metric], dimensions=[dim], order_by=dim, limit=200)
         )
-        values_cache[dim] = [row[0] for row in res.rows if row[0] is not None]
-        return values_cache[dim]
+        values_cache[key] = [row[0] for row in res.rows if row[0] is not None]
+        return values_cache[key]
 
     def agent_on(body: AskBody) -> Agents:
         if agents is None or (body.engine == "bigquery" and not agents.data_agent):

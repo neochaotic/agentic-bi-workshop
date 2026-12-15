@@ -113,7 +113,7 @@ export function ChartCard({ dashboard, chart, model, filters, drill, onDrill, on
       {res && view !== "sql" && type !== "kpi" && res.rows.length === 0 && <p className="muted">No data here with these filters.</p>}
       {res && view !== "sql" && (type === "table" || view === "table") && res.rows.length > 0 && <Table res={res} model={model} onPick={onPick} picked={pick?.member} />}
       {res && view === "chart" && option && res.rows.length > 0 && (
-        <EChart option={option} onPick={onPick}
+        <EChart option={option} onPick={onPick} height={type === "bar" ? Math.max(260, 40 + 26 * res.rows.length) : undefined}
           label={`${[chart.title, ...path].join(", ")}, as a ${type} chart.${dimension ? " To explore it with the keyboard, use Show table." : ""}`} />
       )}
       {res?.cut && view !== "sql" && <p className="muted small">Showing the first {res.rows.length} only.</p>}
