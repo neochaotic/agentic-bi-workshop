@@ -18,8 +18,10 @@ sql:            ## print the SQL of every chart without running it
 mcp:            ## serve the MCP tools over stdio
 	uv run mirante mcp
 
+# WEB_HOST is set by Cloud Shell. ADK refuses hosts it does not know, so allow
+# the Web Preview address, and only that one.
 adk-web:        ## ADK dev UI on :8000 with the trace of each agent step
-	uv run adk web adk
+	uv run adk web adk $(if $(WEB_HOST),--allow_origins https://8000-$(WEB_HOST))
 
 adk-eval:       ## grade the agents on the warehouse's stories (real Gemini and BigQuery)
 	uv run --extra eval adk eval adk/mirante_agent adk/evals/retail_stories.evalset.json \

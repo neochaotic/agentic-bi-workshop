@@ -5,7 +5,8 @@ Catalog, create a BigQuery data agent, and run a BI app whose agents (built with
 the Agent Development Kit) answer questions and write dashboards.
 
 Every step is a block to copy and paste into **Cloud Shell**. Run them in
-order and do not skip any. Each block starts from the same place and ends
+order and do not skip any. After you paste a block, press **Enter** so its last
+line runs too. Each block starts from the same place and ends
 with a check, so you can tell it worked before you move on. If a check does
 not match, stop there and look at [When something goes wrong](#when-something-goes-wrong).
 
@@ -66,7 +67,8 @@ you know it has not hung.
 1. Open [console.cloud.google.com](https://console.cloud.google.com) and sign
    in with the account you use for the workshop.
 2. Click **Activate Cloud Shell** (the `>_` icon, top right) and wait for the
-   prompt. If it asks you to authorize, click **Authorize**.
+   prompt. The first `gcloud` command may open a window that asks you to
+   authorize: click **Authorize**.
 3. 🔹 **Optional, only if you do not have a project yet:** create one, link it to your billing
    account and select it. List the billing accounts you can use with
    `gcloud billing accounts list`, then (replace both values):
@@ -84,16 +86,19 @@ you know it has not hung.
    Cloud Shell has selected.
 
 ```bash
-PROJECT_ID=$(gcloud config get-value project 2>/dev/null)
+PROJECT_ID=$(env -u CLOUDSDK_CORE_PROJECT gcloud config get-value project 2>/dev/null)
+export CLOUDSDK_CORE_PROJECT=$PROJECT_ID
 if gcloud projects describe "$PROJECT_ID" --format='value(projectId,lifecycleState)' 2>/dev/null; then
-cat > ~/mirante.env <<EOF
+grep -qsx "export CLOUDSDK_CORE_PROJECT=$PROJECT_ID" ~/mirante.env || cat > ~/mirante.env <<EOF
 export PROJECT_ID=$PROJECT_ID
+export CLOUDSDK_CORE_PROJECT=$PROJECT_ID
 export GOOGLE_CLOUD_PROJECT=$PROJECT_ID
 export MIRANTE_DATASET=workshop_dw
 EOF
 source ~/mirante.env
 echo "settings saved"
 else
+unset CLOUDSDK_CORE_PROJECT
 echo "NO PROJECT: cannot open '$PROJECT_ID'. Select yours (step 4) and run this block again."
 fi
 ```
@@ -102,10 +107,12 @@ fi
 it says `NO PROJECT`, no project is selected, or the id is wrong or belongs to
 another account: do step 4, then run the block again.
 
-`~/mirante.env` keeps your settings. Cloud Shell disconnects after about an
-hour without use and forgets variables when it restarts; your home folder
-(this file and the code) stays. That is why every block below starts with
-`source ~/mirante.env`.
+`~/mirante.env` keeps your settings, and makes every `gcloud` command use this
+project. Cloud Shell disconnects after about 40 minutes without use and forgets
+variables when it restarts; your home folder (this file and the code) stays.
+That is why every block below starts with `source ~/mirante.env`. After a
+restart, continue from the task where you stopped; if it complains about
+credentials, do Task 5 again.
 
 ### Task 2. Check that billing is on
 
@@ -213,16 +220,15 @@ else git clone https://github.com/neochaotic/agentic-bi-workshop.git; fi
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 grep -q 'local/bin' ~/mirante.env || echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/mirante.env
 source ~/mirante.env
+if [ "$(node --version 2>/dev/null | cut -d. -f1 | tr -d v)" -lt 22 ] 2>/dev/null; then
+  nvm install 22 && echo 'nvm use 22 >/dev/null' >> ~/mirante.env
+fi
 uv --version
 node --version
 ```
 
 **Check:** `uv --version` prints a version, and `node --version` prints `v22`
-or newer. Only if node is older, run `nvm install 22` and
-`echo 'nvm use 22 >/dev/null' >> ~/mirante.env`.
-
-If `git clone` asks for a user name and password, the repository is not
-public yet: ask your instructor.
+or newer (the block installs 22 if Cloud Shell has an older one).
 
 ### Task 7. Install and test
 
@@ -487,7 +493,10 @@ verified queries. Compare its answers and its SQL with the semantic agent's.
 >
 > Check one number of each answer with **See the SQL**. More questions, by
 > kind, are in `adk/evals/question_bank.yaml`; `uv run python
-> adk/evals/run_bank.py` asks them all and writes a report.
+> adk/evals/run_bank.py` asks them all and writes a report. Keep the app
+> running and run it in a second Cloud Shell tab (the **+** button), after
+> `source ~/mirante.env && cd ~/agentic-bi-workshop`. It takes a while: each
+> question is a full agent answer.
 
 ### Task 16. Ask the agent for a dashboard
 
@@ -503,8 +512,8 @@ Build a dashboard about returns: where, which categories and why.
 the id, so it changes from run to run (`returns_overview`,
 `product_returns`...). It opens a dashboard marked **Draft**. Review the
 charts, then click **Publish**. It now appears in the dashboard list at the
-top, and a new file `<id>.yaml` is in `dashboards/` (see it with
-`ls ~/agentic-bi-workshop/dashboards`).
+top, and a new file `<id>.yaml` is in `dashboards/` (after you stop the app,
+see it with `ls ~/agentic-bi-workshop/dashboards`).
 
 > 🔹 **Optional, try it:** the agents' model is one setting. Stop the app, run
 > `echo 'export MIRANTE_AGENT_MODEL=gemini-4-neon' >> ~/mirante.env`, then
@@ -524,7 +533,7 @@ cd ~/agentic-bi-workshop
 make adk-web
 ```
 
-Open **Web Preview** › **Change port** › `8000`. Pick `mirante_agent`, ask a
+Open **Web Preview** › **Change port** › `8000` › **Change and Preview**. Pick `mirante_agent`, ask a
 question, and open each step: the model call, the tool it chose, the
 arguments and the rows that came back.
 
@@ -670,7 +679,9 @@ source ~/mirante.env
 gcloud run services proxy mirante --region "$REGION" --port 8080
 ```
 
-If it asks to install a component, answer `Y`. When it prints
+If it asks to install a component, answer `Y`. If it says the component manager
+is disabled, run `sudo apt-get install -y google-cloud-cli-cloud-run-proxy` and
+then the block again. When it prints
 `Proxying to Cloud Run service [mirante]`, open **Web Preview** › **Preview on
 port 8080**.
 
@@ -747,7 +758,7 @@ gcloud storage buckets list --format='value(name)' | grep -E "^(run-sources-$PRO
 🔹 **Optional:** if you created a project only for this lab, you can delete
 the whole project too: `gcloud projects delete "$PROJECT_ID"`. To use Cloud
 Shell for something else afterwards, also remove your settings:
-`rm ~/mirante.env`.
+`rm ~/mirante.env`, then open a new tab.
 
 ---
 
@@ -758,6 +769,8 @@ Shell for something else afterwards, also remove your settings:
 | `command not found: uv` or `mirante` after Cloud Shell restarted | `source ~/mirante.env`, then `cd ~/agentic-bi-workshop` |
 | `403` / `Permission denied` / `PERMISSION_DENIED` | Task 4: check the roles of the account in `gcloud auth list` |
 | `quota project` or `API not enabled` | Task 3, then Task 5 (`set-quota-project`) |
+| `default credentials were not found` or `Reauthentication is needed` | Cloud Shell restarted: Task 5 again |
+| `Forbidden: host not allowed` or `origin not allowed` on port 8000 | start the dev UI with `make adk-web`, not with `adk web` |
 | errors with an account that is not your workshop account | Task 5 again: ADC belong to whoever signed in last |
 | `Address already in use` on 8080 | an app is still running: press `Ctrl+C` in its tab, or `pkill -f mirante` |
 | the chat says the data agent is off | Task 12 again, then `source ~/mirante.env` and `make run` |
