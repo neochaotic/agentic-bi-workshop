@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildOption } from "./chart";
+import { buildOption, tidy } from "./chart";
 import type { Chart, Model } from "./api";
 
 const model: Model = {
@@ -26,4 +26,11 @@ describe("buildOption", () => {
     expect(o.xAxis).toMatchObject({ type: "category", data: ["2025-01", "2025-02"] });
     expect(o.series[0]).toMatchObject({ type: "line", data: [1, 2] });
   });
+});
+
+it("drops a member-less row only when it has no number", () => {
+  const res = (rows: unknown[][]) => ({ model: "m", columns: ["reason", "refunds"], rows, sql: "", source: "", bytes_processed: 0 });
+  expect(tidy(res([["Defective", 5], [null, 0]]), 1).rows).toEqual([["Defective", 5]]);
+  expect(tidy(res([["Defective", 5], [null, 3]]), 1).rows).toHaveLength(2);
+  expect(tidy(res([[null]]), 0).rows).toHaveLength(1);
 });

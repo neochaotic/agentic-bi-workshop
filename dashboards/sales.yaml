@@ -1,6 +1,10 @@
 # A dashboard is a list of charts. Each chart only names metrics and
 # dimensions from models/*.yaml: there is no SQL in this file. Pages are
 # the tabs on top of the dashboard; the filters apply to every page.
+#
+# A click on a bar, a point or a row opens a menu. `drill` lists the
+# dimensions it can split that member by. `ask` lists ready questions for the
+# agent: the ones with {member} are in that menu, the others under the chart.
 title: Maré retail
 question: How is the business doing this year?
 model: sales
@@ -19,6 +23,9 @@ pages:
         type: kpi
         width: 12
         metrics: [net_revenue, gross_margin_pct, orders, average_ticket, return_rate]
+        ask:
+          - What changed the most compared with last year?
+          - What should I look into first?
 
       - id: revenue_by_month
         title: Net revenue by month
@@ -26,9 +33,12 @@ pages:
         width: 7
         metrics: [net_revenue]
         dimensions: [month]
+        drill: [category, channel, season_event]
         ask:
           - Which month sold the most, and why?
           - How does this year compare with last year, month by month?
+          - What made {member} different from the month before?
+          - How did {member} do compared with the same month of last year?
 
       - id: revenue_by_channel
         title: Net revenue by channel
@@ -37,9 +47,12 @@ pages:
         metrics: [net_revenue]
         dimensions: [channel]
         order_by: -net_revenue
+        drill: [month, category, customer_region]
         ask:
           - Which channel grows the fastest compared with last year?
           - Which channel has the highest average ticket?
+          - How fast is {member} growing compared with last year?
+          - What sells better in {member} than in the other channels?
 
   - title: Categories
     charts:
@@ -50,9 +63,12 @@ pages:
         metrics: [gross_margin_pct]
         dimensions: [category]
         order_by: -gross_margin_pct
+        drill: [month, promotion, channel, store]
         ask:
           - Why is the Home margin so low?
           - Did the Home Mega Sale pay off?
+          - What weighs the most on the margin of {member}?
+          - In which months was the margin of {member} out of line, and why?
 
       - id: returns_by_category
         title: Return rate by category
@@ -61,9 +77,12 @@ pages:
         metrics: [return_rate]
         dimensions: [category]
         order_by: -return_rate
+        drill: [channel, month, subcategory, age_band]
         ask:
           - Is the Fashion return rate higher online than in stores?
           - What are the main return reasons for Fashion?
+          - Where is {member} returned the most, and for what reason?
+          - How much did the returns of {member} cost us?
 
   - title: Stores
     charts:
@@ -75,6 +94,12 @@ pages:
         dimensions: [store]
         order_by: -net_revenue
         limit: 15
+        drill: [month, category, promotion]
+        ask:
+          - Which stores sell less than last year?
+          - Which store grew the most, and what drives it?
+          - How is {member} doing compared with last year?
+          - Which category is behind the results of {member}?
 
       - id: stockouts_by_store
         title: Stores with the most stockouts
@@ -85,9 +110,12 @@ pages:
         dimensions: [store]
         order_by: -stockout_rate
         limit: 8
+        drill: [category, month, product]
         ask:
           - Which category is out of stock in the Recife stores?
           - Did the stockouts hurt sales in Recife?
+          - What is missing in {member}, and since when?
+          - Did the stockouts change what {member} sells?
 
   - title: Customers
     charts:
@@ -98,6 +126,9 @@ pages:
         model: nps
         metrics: [nps]
         dimensions: [month]
+        drill: [customer_region, topic, channel]
         ask:
           - Why did NPS drop in Q3?
           - Which customer region has the lowest NPS?
+          - What did unhappy customers write about in {member}?
+          - Who was less happy in {member} than the month before?

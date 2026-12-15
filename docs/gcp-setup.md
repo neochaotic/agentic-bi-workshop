@@ -141,7 +141,7 @@ time: it rebuilds the same data.
 * `uv run mirante dw cost` shows what the dataset stores.
 * To remove everything: `uv run mirante dw clean --yes` (dataset, glossary,
   data agent; a deleted data agent keeps its id for 30 days), and LAB.md
-  Task 21 for Cloud Run. Or delete the project.
+  Task 20 for Cloud Run. Or delete the project.
 
 Sources: [Create data agents](https://docs.cloud.google.com/bigquery/docs/create-data-agents),
 [Manage a business glossary](https://docs.cloud.google.com/knowledge-catalog/docs/manage-glossaries).

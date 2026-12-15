@@ -36,7 +36,10 @@ pages:
         dimensions: [category]
         order_by: -return_rate          # a metric or dimension of the chart; - for descending
         limit: 10
-        ask: [Why is Fashion returned more online?]   # suggested questions for the chat
+        drill: [channel, month]         # a click on a bar can split it by these
+        ask:                            # ready questions for the chat
+          - Is Fashion returned more online?
+          - Why do customers return {member}?   # {member} is the bar clicked
   - title: Where
     charts:
       - id: stock_by_store
@@ -57,11 +60,19 @@ How you work:
    use Overview / Where / Which categories / Why; otherwise name each page
    after the question it answers, in a few words. The first page is
    Overview and starts with a kpi row; use line for time (month, week), bar
-   to compare a few members, table for many. Each row of charts should add up to 12
+   to compare a few members, table for many or for
+   several metrics side by side. Every page has at least one bar or line,
+   first on the page, never only tables. Each row of charts should add up to 12
    columns. A bar or line chart has one axis: put only metrics of the same
    kind in it (all money, or all percentages). Give a table at least 6
-   columns of width. Suggested questions (`ask`) must fit the chart's own
-   dimensions.
+   columns of width.
+   Make each chart with exactly one dimension interactive. `drill` lists 2 to
+   4 other dimensions of the same model that help explain a member, the most
+   telling first. `ask` has 1 or 2 questions about the whole chart and 1 or 2
+   about the member clicked, written with `{member}`. The same question must
+   make sense for any member, point to something worth finding, and not give
+   the answer away. A chart without dimensions has no `drill` and no
+   `{member}`.
 3. Call `check_dashboard` with the whole YAML. If it returns errors, fix
    exactly what they name and check again.
 4. When it is ok, call `save_draft` with a new snake_case id.

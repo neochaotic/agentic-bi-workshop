@@ -1,7 +1,10 @@
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
 from mirante.app import create_app
+from mirante.knowledge import Knowledge
 from mirante.mcp_server import build_mcp
 
 
@@ -48,6 +51,9 @@ def test_bad_requests(client, path, body, code):
 def test_dimension_values(client):
     assert client.get("/api/dimensions/channel/values").json() == ["App", "Store", "Website"]
     assert "Delivery" in client.get("/api/dimensions/topic/values").json()
+    # several models have these; sales, the main one, is the one with every member
+    assert "Online" in client.get("/api/dimensions/region/values").json()
+    assert "Anonymous" in client.get("/api/dimensions/customer_region/values").json()
 
 
 def test_mcp_endpoint_is_mounted(client):
@@ -75,11 +81,48 @@ class FakeAgents:
     def __init__(self):
         self.calls = []
 
-    async def ask(self, question, context="", session_id="default", engine="semantic"):
+    async def ask(self, question, context="", session_id="default", engine="semantic", on_step=None):
         from mirante.agent import Answer
 
         self.calls.append((session_id, engine))
+        if on_step is not None:
+            on_step({"agent": "analyst", "tool": "query_metrics", "text": "Querying Net revenue"})
+        if question == "boom":
+            raise RuntimeError("model down")
         return Answer(text=f"{engine}: {question}", model="fake", queries=[])
+
+
+def sse(text: str) -> list[tuple[str, dict]]:
+    out = []
+    for block in text.split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in block.splitlines() if not line.startswith(":"))
+        if "event" in lines:
+            out.append((lines["event"], json.loads(lines["data"])))
+    return out
+
+
+def test_ask_stream_sends_steps_then_the_answer(catalog):
+    agents = FakeAgents()
+    with TestClient(
+        create_app(catalog, agents, None), base_url="http://localhost:8080", headers={"X-Mirante": "1"}
+    ) as c:
+        r = c.post("/api/ask/stream", json={"question": "hi", "session_id": "s1"})
+        assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+        events = sse(r.text)
+        assert [k for k, _ in events] == ["step", "answer"]
+        assert events[0][1]["text"] == "Querying Net revenue"
+        assert events[1][1]["text"] == "semantic: hi"
+        assert sse(c.post("/api/ask/stream", json={"question": "boom"}).text)[-1][0] == "error"
+        assert (
+            c.post("/api/ask/stream", json={"question": "hi"}, headers={"X-Mirante": ""}).status_code == 403
+        )
+
+
+def test_ask_stream_is_off_without_agents(catalog):
+    with TestClient(
+        create_app(catalog, None, None), base_url="http://localhost:8080", headers={"X-Mirante": "1"}
+    ) as c:
+        assert c.post("/api/ask/stream", json={"question": "hi"}).status_code == 503
 
 
 def test_ask_routes_to_the_chosen_engine_and_session(catalog):
@@ -156,3 +199,64 @@ def test_banner_says_which_run_this_is(monkeypatch, env, expected, absent):
     text = console.banner("127.0.0.1", 8080, "sample", "gemini-x", False)
     assert text.startswith("✅ Mirante BI is running")
     assert all(e in text for e in expected) and not any(a in text for a in absent)
+
+
+def test_terms(catalog):
+    app = create_app(catalog, None, web_dir=None, knowledge=Knowledge(catalog.models))
+    with TestClient(app, base_url="http://localhost:8080") as c:
+        t = c.get("/api/terms/net_revenue").json()
+        assert t["name"] == "Net revenue" and t["owner"] and t["source"] == "warehouse/glossary.yaml"
+        assert c.get("/api/terms/nope").status_code == 404
+        explained = c.get("/api/info").json()["explained"]
+        assert "net_revenue" in explained and "month" not in explained
+
+
+def test_the_browser_gets_dashboard_starters_and_time_dimensions(client):
+    m = client.get("/api/model").json()
+    assert [s["title"] for s in m["starters"]][:2] == ["Returns", "Promotion payoff"] and len(
+        m["starters"]
+    ) == 4
+    assert m["dimensions"]["month"]["time"] and not m["dimensions"]["store"]["time"]
+
+
+def test_a_model_failure_reads_as_one_sentence():
+    from mirante.app import plain_error
+
+    assert "busy" in plain_error(Exception("429 RESOURCE_EXHAUSTED. {'error': {'code': 429}}"))
+    assert plain_error(Exception("400 INVALID. {'error': 1}")) == "400 INVALID"
+
+
+async def test_a_new_question_drops_the_one_that_lost_its_connection(catalog):
+    import asyncio
+
+    import httpx
+
+    from mirante.agent import Answer
+
+    dropped = []
+
+    class Hanging(FakeAgents):
+        async def ask(self, question, *_, on_step=None, **__):
+            on_step({"agent": "analyst", "tool": "t", "text": question})
+            if question == "stuck":
+                try:
+                    await asyncio.sleep(30)
+                except asyncio.CancelledError:
+                    dropped.append(question)
+                    raise
+            return Answer(text=question, model="fake", queries=[])
+
+    app = create_app(catalog, Hanging(), None)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app), base_url="http://localhost:8080", headers={"X-Mirante": "1"}
+    ) as c:
+
+        def send(q, chat):
+            return asyncio.create_task(c.post("/api/ask/stream", json={"question": q, "session_id": chat}))
+
+        stuck = send("stuck", "c1")
+        await asyncio.sleep(0.2)
+        assert "other" in (await send("other", "c2")).text and not dropped  # another chat is left alone
+        assert "again" in (await send("again", "c1")).text
+        assert dropped == ["stuck"]
+        assert "newer question" in (await asyncio.wait_for(stuck, 2)).text  # its stream closes too

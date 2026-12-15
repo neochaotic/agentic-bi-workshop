@@ -144,7 +144,7 @@ def test_metric_terms_carry_their_calculation_rule():
 
 
 def test_glossary_examples_do_not_give_away_the_stories():
-    # the planted stories are found in 2026 (Task 15); return rates by category show one too
+    # the planted stories are found in 2026 (Task 17); return rates by category show one too
     for tid, t in dw.glossary()["terms"].items():
         ex = t.get("example")
         if ex and ex["filters"].get("year") != ["2025"]:

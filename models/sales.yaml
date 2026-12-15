@@ -14,6 +14,13 @@ source: |
   LEFT JOIN `{dataset}.dim_customer` AS c ON c.customer_id = s.customer_id
   LEFT JOIN `{dataset}.dim_promotion` AS pr ON pr.promotion_id = s.promotion_id
 
+# Dashboards worth asking the agent for: cards in an empty chat.
+starters:
+  - title: Returns
+    ask: "Build a dashboard about returns: where, which categories and why."
+  - title: Promotion payoff
+    ask: "Build a dashboard to decide whether to repeat the Home Mega Sale: revenue, margin and what happened month by month."
+
 questions:
   - How is net revenue this year compared with last year?
   - Which channel grows the fastest?
@@ -44,9 +51,9 @@ examples:
     filters: {category: [Home], month: ["2025-08", "2026-08"]}
 
 dimensions:
-  year: {label: Year, sql: d.year, type: int, prune: {column: s.date_key, by: year}}
-  quarter: {label: Quarter, sql: "FORMAT('%d-Q%d', d.year, d.quarter)", description: Year and quarter, e.g. 2026-Q3.}
-  month: {label: Month, sql: d.year_month, description: Calendar month as YYYY-MM., prune: {column: s.date_key, by: month}}
+  year: {label: Year, time: true, sql: d.year, type: int, prune: {column: s.date_key, by: year}}
+  quarter: {label: Quarter, time: true, sql: "FORMAT('%d-Q%d', d.year, d.quarter)", description: Year and quarter, e.g. 2026-Q3.}
+  month: {label: Month, time: true, sql: d.year_month, description: Calendar month as YYYY-MM., prune: {column: s.date_key, by: month}}
   season_event: {label: Season event, sql: "IFNULL(d.season_event, 'Regular day')", synonyms: [data comemorativa]}
   channel: {label: Channel, sql: st.channel, description: Store, Website or App., synonyms: [canal]}
   store: {label: Store, sql: st.store_name, synonyms: [loja]}
@@ -124,15 +131,18 @@ metrics:
     sql: ROUND(SAFE_DIVIDE(SUM(s.returned_quantity), SUM(s.quantity)), 4)
     format: percent
     synonyms: [devolução, taxa de devolução]
+    notes: Returns come 2 to 22 days after the sale, so sales since 2026-11-09 still have few returns. Never read the fall in November 2026 as an improvement; compare periods without it.
   returned_units:
     label: Returned units
     description: Units that came back.
     sql: SUM(s.returned_quantity)
     format: number
+    notes: Returns come 2 to 22 days after the sale, so sales since 2026-11-09 still have few returns. Never read the fall in November 2026 as an improvement; compare periods without it.
   refunds:
     label: Refunds
     sql: ROUND(SUM(s.refund_amount), 2)
     format: currency
+    notes: Returns come 2 to 22 days after the sale, so sales since 2026-11-09 still have few returns. Never read the fall in November 2026 as an improvement; compare periods without it.
   customers:
     label: Customers
     description: Distinct identified customers. Anonymous store purchases are not counted.

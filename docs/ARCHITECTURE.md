@@ -55,7 +55,7 @@ flowchart LR
 | Piece | Where | What it does |
 |---|---|---|
 | Semantic layer | `models/*.yaml`, `src/mirante/semantic.py` | Each metric and dimension is a name with its SQL. A request names metrics and dimensions, never SQL; it compiles to one parameterized query with a byte cap. Errors list the valid names, so an agent can correct itself. |
-| Dashboards | `dashboards/*.yaml`, `src/mirante/dashboard.py` | A dashboard is a list of charts; each chart only names metrics and dimensions. Every chart is compiled against its model when the app starts. |
+| Dashboards | `dashboards/*.yaml`, `src/mirante/dashboard.py` | A dashboard is a list of charts; each chart only names metrics and dimensions. `drill` lists the dimensions a click on a bar, a point or a row can split it by, and `ask` the ready questions for the agent (`{member}` is what was clicked). The browser sends only the clicks (member and dimension id); the server checks them against the YAML, compiles the query and writes the context the agent gets. Every chart and every drill is compiled against its model when the app starts. |
 | Profiles and lineage | `mirante dw profile`, Data Lineage API | Data profile scans measure every column of the facts (nulls, distinct values, ranges, top values) and publish it on the table's page. Lineage records which tables built each fact. Both optional. |
 | `analyst` | `src/mirante/agent.py`, `prompt.md` | The chat's agent. Official numbers come only from `query_metrics`. Calls `explorer` and `designer` as tools. |
 | `explorer` | `src/mirante/agent.py`, `explorer.md` | Asks the BigQuery data agent through ADK's `DataAgentToolset`. A callback pins it to our data agent. Its answers are marked **exploratory**. |
@@ -115,9 +115,15 @@ flowchart LR
   models -- "dw agent<br/>(compiled dashboard charts)" --> vq["data agent verified queries"]
   glossary -- "dw agent" --> dat["data agent glossary terms"]
   kc & vq & dat --> da["BigQuery data agent context"]
+  kcg -- "explain_term<br/>(live, read only)" --> app["ADK analyst and the app"]
 ```
 
 * Knowledge Catalog reads BigQuery's descriptions by itself.
+* The app reads the glossary back, live (`src/mirante/knowledge.py`): the analyst
+  explains a term with `explain_term`, and each metric under an answer opens its
+  definition, official formula and owner. An edit in the console shows up in
+  seconds. If the catalog's formula is not the one the semantic layer runs, the
+  app says so. On made-up data the same terms come from the YAML file.
 * The glossary is created through the API. The data agent API does not read
   it from the catalog, so `dw agent` sends the same terms in the agent's
   context.

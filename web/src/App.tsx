@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { api, type Chart, type Dashboard, type DashboardRef, type Filters, type Info, type Model } from "./api";
+import { api, type Chart, type Dashboard, type DashboardRef, type Filters, type Info, type Model, type Step } from "./api";
 import { PageTabs, pageFromHash, pageOf } from "./PageTabs";
 import { ChartCard } from "./ChartCard";
-import { Chat } from "./Chat";
+import { Chat, type ChatHandle } from "./Chat";
+import { dimensionOf, fitDrill } from "./drill";
 import { morph } from "./morph";
+
+const TOP: Step[] = []; // one array, so an undrilled card does not ask again
 
 type Show = (update: () => void, id: string) => void;
 
@@ -24,6 +27,9 @@ export function App() {
   const [filters, setFilters] = useState<Filters>({});
   const [askChart, setAskChart] = useState<Chart | null>(null);
   const [page, setPage] = useState("");
+  const [drills, setDrills] = useState<Record<string, Step[]>>({}); // how far down each chart is, by chart id
+  const [busy, setBusy] = useState(false); // the agent is answering
+  const chat = useRef<ChatHandle>(null);
   const [error, setError] = useState("");
 
   async function open(id?: string, show: Show = (update) => update()) {
@@ -38,6 +44,7 @@ export function App() {
       setDash(d);
       setPage(p);
       setAskChart(null);
+      setDrills({});
       setFilters(Object.fromEntries(d.filters.map((f) => [f.dimension, f.default ?? []])));
     }, d.id);
   }
@@ -67,9 +74,16 @@ export function App() {
     }
   }
 
+  function changeFilters(next: Filters) {
+    setFilters(next);
+    setDrills((ds) => Object.fromEntries((dash?.charts ?? []).map((c) => [c.id, fitDrill(c, ds[c.id] ?? TOP, next)])));
+  }
+
   if (error) return <p className="error page">{error}</p>;
   if (!info || !model || !dash) return <p className="muted page">Loading…</p>;
 
+  const charts = dash.pages?.find((p) => p.id === page)?.charts ?? dash.charts;
+  const extra = Object.keys(filters).filter((d) => filters[d].length && !dash.filters.some((f) => f.dimension === d));
   return (
     <>
       <header className="top">
@@ -104,7 +118,7 @@ export function App() {
               <span><strong>Draft</strong> written by the designer agent. Review the charts, then publish it or throw it away.</span>
               <span className="draft-actions">
                 <button className="accent" onClick={() => void review("publish")}>Publish</button>
-                <button className="link" onClick={() => void review("discard")}>Discard</button>
+                <button className="link" onClick={() => { if (window.confirm("Throw away this draft? It cannot be undone.")) void review("discard"); }}>Discard</button>
               </span>
             </div>
           )}
@@ -113,20 +127,47 @@ export function App() {
               <h1>{dash.title}</h1>
               {dash.question && <p className="muted">{dash.question}</p>}
             </div>
-            <FilterBar dash={dash} model={model} filters={filters} onChange={setFilters} />
+            <FilterBar dash={dash} model={model} filters={filters} onChange={changeFilters} />
           </div>
+          {extra.length > 0 && (
+            <div className="page-filters" role="group" aria-label="More filters on this dashboard">
+              <span className="muted small">Filtered by</span>
+              {extra.map((d) => {
+                const text = `${model.dimensions[d]?.label ?? d}: ${filters[d].join(", ")}`;
+                return <button key={d} className="chip on" aria-label={`Remove the filter ${text}`} onClick={() => changeFilters({ ...filters, [d]: [] })}>{text} <span aria-hidden="true">×</span></button>;
+              })}
+            </div>
+          )}
           <PageTabs dash={dash} page={page} onChange={(p) => {
             setPage(p);
+            setDrills({});
+            setAskChart(null); // the chart is not on the screen any more
             history.replaceState(null, "", `#${dash.id}/${p}`);
           }} />
+          {charts.some((c) => dimensionOf(c, TOP)) && (
+            <p className="muted small">Select a bar, a point or a row to split it, filter the page{info.agent && " or ask about it"}.</p>
+          )}
           <div className="grid" role={dash.pages?.length ? "tabpanel" : undefined} id={dash.pages?.length ? "page-panel" : undefined}>
-            {(dash.pages?.find((p) => p.id === page)?.charts ?? dash.charts).map((c) => (
-              <ChartCard key={c.id} dashboard={dash.id} chart={c} model={model} filters={filters}
-                onAsk={info.agent ? setAskChart : undefined} />
+            {charts.map((c) => (
+              <ChartCard key={`${dash.id}/${c.id}`} dashboard={dash.id} chart={c} model={model} filters={filters}
+                drill={drills[c.id] ?? TOP}
+                onDrill={(steps) => {
+                  setDrills((ds) => ({ ...ds, [c.id]: steps }));
+                  if (info.agent) setAskChart(c); // what is typed in the chat next is about what was just opened
+                }}
+                onFilter={(d, member) => changeFilters({ ...filters, [d]: member === null ? [] : [member] })}
+                chat={info.agent ? {
+                  busy,
+                  open: (chart) => { setAskChart(chart); chat.current?.focus(); },
+                  ask: (chart, question, member) => {
+                    setAskChart(chart);
+                    chat.current?.ask(question, { chart, drill: drills[chart.id] ?? TOP, member });
+                  },
+                } : undefined} />
             ))}
           </div>
         </main>
-        <Chat info={info} questions={model.questions} dashboard={dash.id} filters={filters} chart={askChart} onClearChart={() => setAskChart(null)} onOpenDashboard={(id, from) => void openDraft(id, from)} />
+        <Chat ref={chat} info={info} busy={busy} onBusy={setBusy} questions={model.questions} model={model} dashboard={dash.id} filters={filters} chart={askChart} drill={(askChart && drills[askChart.id]) ?? TOP} onClearChart={() => setAskChart(null)} onOpenDashboard={(id, from) => void openDraft(id, from)} />
       </div>
     </>
   );

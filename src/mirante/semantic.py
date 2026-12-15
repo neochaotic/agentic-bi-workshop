@@ -45,6 +45,8 @@ class Dimension:
     # When set, the dimension only makes sense with these metrics (a return reason
     # exists only on returned lines, so a return rate by reason is always 100%).
     only_with: tuple[str, ...] = ()
+    # A calendar dimension: charts split by it are drawn as a line, oldest first.
+    time: bool = False
     # A DATE partition column that a filter on this dimension also bounds, so
     # BigQuery reads only those partitions: "year" or "month" (YYYY-MM) values.
     prune: str = ""
@@ -131,6 +133,8 @@ class Model:
     where: str = ""
     # Example business questions this model answers (shown as suggestions, sent to agents).
     questions: list[str] = field(default_factory=list)
+    # Dashboards worth asking for, one click away in an empty chat: title and request.
+    starters: list[dict[str, str]] = field(default_factory=list)
     # (question, request) pairs: verified queries for the data agent.
     examples: list[tuple[str, Request]] = field(default_factory=list)
 
@@ -163,6 +167,7 @@ class Model:
                 description=d.get("description", ""),
                 synonyms=tuple(d.get("synonyms", ())),
                 only_with=tuple(d.get("only_with", ())),
+                time=bool(d.get("time", False)),
                 **_prune(id_, d.get("prune")),
             )
         mets: dict[str, Metric] = {}
@@ -189,6 +194,7 @@ class Model:
             description=raw.get("description", ""),
             where=str(raw.get("where") or "").strip(),
             questions=list(raw.get("questions") or []),
+            starters=[{"title": s["title"], "ask": s["ask"]} for s in raw.get("starters") or []],
         )
         for i, ex in enumerate(raw.get("examples") or []):
             try:
@@ -198,6 +204,11 @@ class Model:
                 raise ModelError(f"model: examples[{i}]: {e}") from None
             model.examples.append((str(ex.get("question") or ""), req))
         return model
+
+    def can_filter(self, id_: str, metrics: list[str]) -> bool:
+        """Whether these metrics can be filtered by this dimension."""
+        d = self.dimensions.get(id_)
+        return d is not None and (not d.only_with or set(metrics) <= set(d.only_with))
 
     def compile(self, r: Request) -> Query:
         """Turns a request into SQL. Errors name the valid choices, so an agent can correct itself."""
@@ -297,12 +308,13 @@ class Model:
             "name": self.name,
             "description": self.description,
             "questions": self.questions,
+            "starters": self.starters,
             "metrics": {
                 k: {"label": m.label, "format": m.format, "description": m.description}
                 for k, m in self.metrics.items()
             },
             "dimensions": {
-                k: {"label": d.label, "type": d.type, "description": d.description}
+                k: {"label": d.label, "type": d.type, "description": d.description, "time": d.time}
                 for k, d in self.dimensions.items()
             },
         }

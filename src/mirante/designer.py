@@ -66,6 +66,17 @@ def check(text: str, catalog: Catalog, id_: str = "draft") -> tuple[Dashboard | 
     return d, []
 
 
+def pages_without_a_chart(d: Dashboard) -> list[str]:
+    """Asks the designer agent for a bar or a line on every page: a page of tables
+    only is right but hard to read. People may still write such a page by hand."""
+    pages = [(p.title, p.charts) for p in d.pages] or [(d.title, d.charts)]
+    return [
+        f"page {title!r} has no bar or line chart: draw its main comparison as a bar, or its trend as a line"
+        for title, charts in pages
+        if not any(c.type in ("bar", "line") for c in charts)
+    ]
+
+
 class Drafts:
     """Draft dashboards live in their own folder; publishing moves the file next to
     the published ones. Both folders are read again at start-up."""

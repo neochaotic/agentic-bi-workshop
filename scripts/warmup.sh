@@ -19,7 +19,7 @@
 #   web         the web app (make web)                            after deps
 #   accounts    the two service accounts of Cloud Run and roles   after apis
 #   deploy      the app on Cloud Run, without the data agent yet  after accounts
-#               (Task 19 adds it with a quick update, no rebuild)
+#               (Task 15 adds it with a quick update, no rebuild)
 #
 # Settings come from ~/mirante.env (Task 1). State and logs: ~/.mirante-warmup.
 
@@ -93,7 +93,7 @@ do_accounts() {
   local ok=0 role
   grant_role "$BUILD_SA" roles/run.builder || ok=1
   for role in roles/bigquery.jobUser roles/geminidataanalytics.dataAgentUser \
-    roles/cloudaicompanion.user roles/aiplatform.user; do
+    roles/cloudaicompanion.user roles/aiplatform.user roles/dataplex.catalogViewer; do
     grant_role "$RUN_SA" "$role" || ok=1
   done
   return $ok
@@ -105,7 +105,7 @@ do_deploy() {
     --build-service-account "projects/$PROJECT_ID/serviceAccounts/$BUILD_SA" \
     --service-account "$RUN_SA" \
     --no-allow-unauthenticated \
-    --max-instances 1 --memory 1Gi --cpu 1 --timeout 300 \
+    --max-instances 1 --memory 1Gi --cpu 1 --timeout 600 \
     --set-env-vars "GOOGLE_CLOUD_PROJECT=$PROJECT_ID,MIRANTE_DATASET=$MIRANTE_DATASET,GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_LOCATION=global,MIRANTE_AGENT_MODEL=$MIRANTE_AGENT_MODEL${MIRANTE_DATA_AGENT:+,MIRANTE_DATA_AGENT=$MIRANTE_DATA_AGENT}"
 }
 

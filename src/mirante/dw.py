@@ -861,7 +861,7 @@ def status(s: Settings) -> None:
             rows = client.get_table(f"{s.project}.{s.dataset}.{table}").num_rows
             print(f"  {table:<22} {rows:>12,} rows")
         except NotFound:
-            print(f"  {table:<22} {'missing':>12}")
+            print(f"  {table:<22} not created yet (Task 9)")
     spec = glossary()
     gname = (
         f"projects/{_project_number(s)}/locations/{s.glossary_location}/glossaries/{spec['glossary']['id']}"
@@ -870,9 +870,9 @@ def status(s: Settings) -> None:
         terms = sum(1 for _ in dp.BusinessGlossaryServiceClient().list_glossary_terms(parent=gname))
         print(f"glossary {spec['glossary']['id']}: {terms} terms")
     except NotFound:
-        print(f"glossary {spec['glossary']['id']}: missing")
+        print(f"glossary {spec['glossary']['id']}: not created yet (Task 11)")
     live, _ = _agent_ids(gda.DataAgentServiceClient(), f"projects/{s.project}/locations/{s.agent_location}")
-    print(f"data agent: {live[0] if live else 'missing'}")
+    print(f"data agent: {live[0] if live else 'not created yet (Task 12)'}")
 
 
 def main(args: list[str]) -> None:

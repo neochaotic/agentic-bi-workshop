@@ -1,19 +1,25 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createRef, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { api, type Answer, type QueryResult } from "./api";
-import { Chat } from "./Chat";
+import { api, parseEvent, type Answer, type Chart, type QueryResult } from "./api";
+import { Chat, type ChatHandle } from "./Chat";
 
 const query: QueryResult = { model: "sales", columns: ["net_revenue"], rows: [[1]], sql: "SELECT 1", source: "sample", bytes_processed: 0 };
 
-function chat(info = {}) {
-  render(
-    <Chat info={{ source: "sample", agent: true, agent_model: "fake", data_agent: true, ...info }} questions={["How much?"]}
-      dashboard="sales" filters={{}} chart={null} onClearChart={() => {}} onOpenDashboard={() => {}} />,
+function Screen({ info }: { info: object }) {
+  const [busy, setBusy] = useState(false); // the page owns it: the charts use it too
+  return (
+    <Chat info={{ source: "sample", agent: true, agent_model: "fake", data_agent: true, ...info }} questions={["How much?"]} model={{ metrics: {}, dimensions: {}, questions: [] }}
+      dashboard="sales" filters={{}} chart={null} drill={[]} busy={busy} onBusy={setBusy} onClearChart={() => {}} onOpenDashboard={() => {}} />
   );
 }
 
+function chat(info = {}) {
+  render(<Screen info={info} />);
+}
+
 async function ask(answer: Partial<Answer>) {
-  vi.spyOn(api, "ask").mockResolvedValue({ text: "the answer", model: "fake", queries: [], ...answer });
+  vi.spyOn(api, "askStream").mockResolvedValue({ text: "the answer", model: "fake", queries: [], ...answer });
   chat();
   fireEvent.click(screen.getByText("How much?"));
   await screen.findByText("the answer");
@@ -53,4 +59,51 @@ it("says which agent is off", () => {
   cleanup();
   chat({ data_agent: false });
   expect(screen.getByText(/data agent is off/)).toBeTruthy();
+});
+
+it("sends a question from a card with what it is about, as ids and members", async () => {
+  const sent = vi.spyOn(api, "askStream").mockResolvedValue({ text: "ok", model: "fake", queries: [] });
+  Element.prototype.scrollIntoView = () => {};
+  window.matchMedia ??= (() => ({ matches: true })) as never;
+  const ref = createRef<ChatHandle>();
+  const chart: Chart = { id: "margin", title: "Margin", type: "bar", width: 6, metrics: ["m"], dimensions: ["category"], ask: ["Why {member}?"] };
+  const drill = [{ member: "Home", by: "month" }];
+  render(
+    <Chat ref={ref} info={{ source: "sample", agent: true, agent_model: "fake", data_agent: true }} questions={["How much?"]} model={{ metrics: {}, dimensions: {}, questions: [] }} busy={false} onBusy={() => {}}
+      dashboard="sales" filters={{ year: ["2026"] }} chart={chart} drill={drill} onClearChart={() => {}} onOpenDashboard={() => {}} />,
+  );
+  expect(screen.getByText("Margin › Home")).toBeTruthy();
+  expect(screen.getByText("How much?")).toBeTruthy(); // a question with {member} needs a click, so it is not offered here
+  act(() => ref.current!.ask("Why?", { chart, drill, member: "2026-08" }));
+  await screen.findByText("ok");
+  expect(sent).toHaveBeenLastCalledWith(expect.objectContaining({ question: "Why?", dashboard: "sales", chart: "margin", drill, member: "2026-08", filters: { year: ["2026"] } }), expect.any(Function), expect.any(AbortSignal));
+});
+
+it("shows each step while the agents work, then keeps them under the answer", async () => {
+  let finish: (a: Answer) => void = () => {};
+  vi.spyOn(api, "askStream").mockImplementation((_body, onStep) => {
+    onStep({ agent: "analyst", tool: "query_metrics", text: "Querying Net revenue by Channel (official metrics)" });
+    return new Promise((resolve) => { finish = resolve; });
+  });
+  chat();
+  fireEvent.click(screen.getByText("How much?"));
+  expect(await screen.findByText("Querying Net revenue by Channel (official metrics)")).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toContain("Working");
+  finish({ text: "the answer", model: "fake", queries: [] });
+  await screen.findByText("the answer");
+  expect(screen.getByText(/How the agents got here · 1 step/)).toBeTruthy();
+});
+
+it("reads server-sent events", () => {
+  expect(parseEvent('event: step\ndata: {"text":"x"}')).toEqual({ kind: "step", data: { text: "x" } });
+  expect(parseEvent(": still working")).toBeNull();
+});
+
+it("stops a question that takes too long, and lets the person ask again", async () => {
+  vi.spyOn(api, "askStream").mockImplementation((_b, _s, signal) => new Promise((_, reject) => signal!.addEventListener("abort", () => reject(new Error("aborted")))));
+  chat();
+  fireEvent.click(screen.getByText("How much?"));
+  fireEvent.click(await screen.findByText("Stop"));
+  expect((await screen.findByText("Stopped.")).closest(".bubble")!.className).not.toContain("error");
+  expect((screen.getByText("Send") as HTMLButtonElement).disabled).toBe(false);
 });

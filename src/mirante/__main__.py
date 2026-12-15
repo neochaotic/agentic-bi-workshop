@@ -38,6 +38,15 @@ def build_catalog(models_dir: str, dash_dir: str, source: str | None = None) -> 
     return Catalog(models=models, runner=runner, dashboards=dashboards)
 
 
+def build_knowledge(catalog: Catalog):
+    """Business terms, read live from Knowledge Catalog when the data is in BigQuery."""
+    from . import dw
+    from .knowledge import Knowledge, catalog_reader
+
+    live = catalog.runner.name == "bigquery"
+    return Knowledge(catalog.models, catalog_reader(dw.Settings()) if live else None)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="mirante")
     p.add_argument("command", nargs="?", default="serve", choices=["serve", "mcp", "sql", "dw"])
@@ -79,9 +88,11 @@ def main() -> None:
     drafts = Drafts(cat, a.dashboards, os.path.join(a.dashboards, "drafts"))
     drafts.load()
     model = os.getenv("MIRANTE_AGENT_MODEL")
-    agents = Agents(model, cat, os.getenv("MIRANTE_DATA_AGENT"), drafts=drafts) if model else None
+    knowledge = build_knowledge(cat)
+    data_agent = os.getenv("MIRANTE_DATA_AGENT")
+    agents = Agents(model, cat, data_agent, drafts=drafts, knowledge=knowledge) if model else None
     message = console.banner(a.host, a.port, cat.runner.name, model or "", bool(agents and agents.data_agent))
-    console.serve(create_app(cat, agents, a.web or None, drafts), a.host, a.port, message)
+    console.serve(create_app(cat, agents, a.web or None, drafts, knowledge), a.host, a.port, message)
 
 
 if __name__ == "__main__":
