@@ -127,3 +127,17 @@ def test_overviews_fit_the_catalog():
         assert o.startswith("<p>") and len(o.encode()) < 120_000, tid
     for name in sch["tables"]:
         assert "<h3>How it joins</h3>" in dw.table_overview(name, sch, spec, models), name
+
+
+def test_the_data_agent_gets_values_and_caveats():
+    terms = dw.glossary()["terms"]
+    assert "never by return rate" in dw.full_description(terms["return-reason"])
+    assert "Platinum" in dw.full_description(terms["loyalty-tier"])
+
+
+def test_metric_terms_carry_their_calculation_rule():
+    models = dw._models("workshop_dw")
+    for tid, t in dw.glossary()["terms"].items():
+        rule = dw.calculation_rule(t, models)
+        assert bool(rule) or t["kind"] != "metric", tid
+        assert all(r["formula"] and r["unit"] for r in rule), tid

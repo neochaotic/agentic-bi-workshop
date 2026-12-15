@@ -149,6 +149,13 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9-]+", "-", text.lower()).strip("-")[:63]
 
 
+def full_description(t: dict) -> str:
+    """A term's meaning, values and caveats in one text. The catalog shows it in lists
+    and the data agent reads only this, so nothing it needs may live elsewhere."""
+    values = f"Values: {', '.join(t['values'])}." if t.get("values") else ""
+    return " ".join(x for x in (t["description"], values, t.get("notes", "")) if x)
+
+
 def create_glossary(s: Settings) -> None:
     from google.api_core.exceptions import AlreadyExists, InvalidArgument
     from google.cloud import dataplex_v1 as dp
@@ -183,9 +190,7 @@ def create_glossary(s: Settings) -> None:
                 raise
 
     for tid, t in spec["terms"].items():
-        # the data agent reads the description, so the caveats go there too
-        values = f"Values: {', '.join(t['values'])}." if t.get("values") else ""
-        description = " ".join(x for x in (t["description"], values, t.get("notes", "")) if x)
+        description = full_description(t)
         if t.get("synonyms"):
             description += f" Also called: {', '.join(t['synonyms'])}."
         term = dp.GlossaryTerm(
@@ -271,8 +276,60 @@ def _link_terms(s: Settings, number: str, gname: str, terms: dict) -> None:
 # in Knowledge Catalog. It is generated here from the same YAML the semantic layer
 # and the data agent use, so the catalog never drifts from the numbers.
 
-OVERVIEW_TYPE = "projects/dataplex-types/locations/global/aspectTypes/overview"
 OVERVIEW_KEY = "dataplex-types.global.overview"
+
+# The same formulas again as fields, for programs: search and agents can read the metric
+# id, the SQL and the unit without parsing the overview's text.
+RULE_TYPE_ID = "calculation-rule"
+
+
+def _rule_type(dp):
+    """The aspect type behind RULE_TYPE_ID: a list of (metric, formula, unit, model)."""
+    field, note = dp.AspectType.MetadataTemplate, dp.AspectType.MetadataTemplate.Annotations
+    columns = [
+        ("metric", "Metric", "Id of the metric in the semantic layer (model.metric)"),
+        ("formula", "Formula", "Official SQL expression"),
+        ("unit", "Unit", "currency, percent or number"),
+        ("source", "Source", "File that defines it"),
+    ]
+    metric = field(
+        name="metric",
+        type_="record",
+        record_fields=[
+            field(index=i, name=n, type_="string", annotations=note(display_name=d, description=h))
+            for i, (n, d, h) in enumerate(columns, 1)
+        ],
+    )
+    return dp.AspectType(
+        display_name="Calculation rule",
+        description="How the semantic layer computes a business metric.",
+        labels={"purpose": "workshop"},
+        metadata_template=field(
+            name="calculation_rule",
+            type_="record",
+            record_fields=[
+                field(
+                    index=1,
+                    name="metrics",
+                    type_="array",
+                    array_items=metric,
+                    annotations=note(display_name="Metrics"),
+                )
+            ],
+        ),
+    )
+
+
+def calculation_rule(t: dict, models: dict) -> list[dict]:
+    """The metrics a term stands for, as the fields of the calculation rule aspect."""
+    out = []
+    for ref in t.get("semantic", []):
+        model_id, item = ref.split(".")
+        met = models[model_id].metrics.get(item)
+        if met:
+            source = f"models/{model_id}.yaml"
+            out.append({"metric": ref, "formula": met.sql.strip(), "unit": met.format, "source": source})
+    return out
 
 
 def _models(dataset: str) -> dict:
@@ -379,38 +436,53 @@ def table_overview(name: str, sch: dict, spec: dict, models: dict) -> str:
     return "".join(parts)
 
 
-def _set_overview(catalog, entry: str, content: str) -> None:
+def _set_aspects(catalog, entry: str, aspects: dict[str, dict]) -> None:
     from google.cloud import dataplex_v1 as dp
 
-    aspect = dp.Aspect(aspect_type=OVERVIEW_TYPE, data={"content": content, "links": []})
     catalog.update_entry(
         request=dp.UpdateEntryRequest(
-            entry=dp.Entry(name=entry, aspects={OVERVIEW_KEY: aspect}),
+            entry=dp.Entry(name=entry, aspects={k: dp.Aspect(data=v) for k, v in aspects.items()}),
             update_mask={"paths": ["aspects"]},
-            aspect_keys=[OVERVIEW_TYPE],
+            aspect_keys=list(aspects),
         )
     )
 
 
 def write_overviews(s: Settings, number: str, gname: str, spec: dict) -> None:
-    """Overviews on the glossary, its categories, its terms and the warehouse tables."""
-    from google.api_core.exceptions import NotFound
+    """Overviews on the glossary, its categories, its terms and the warehouse tables,
+    and the calculation rule on the terms that are metrics."""
+    from google.api_core.exceptions import AlreadyExists, NotFound
     from google.cloud import dataplex_v1 as dp
 
     catalog = dp.CatalogServiceClient()
     models = _models(s.dataset)
     terms_group = f"projects/{number}/locations/{s.glossary_location}/entryGroups/@dataplex/entries"
-    jobs = [(f"{terms_group}/{gname}", f"<p>{_h(spec['glossary']['overview'])}</p>")]
-    jobs += [
-        (f"{terms_group}/{gname}/categories/{cid}", f"<p>{_h(c['overview'])}</p>")
-        for cid, c in spec["categories"].items()
-    ]
-    jobs += [
-        (f"{terms_group}/{gname}/terms/{tid}", term_overview(tid, spec, models)) for tid in spec["terms"]
-    ]
+    try:
+        catalog.create_aspect_type(
+            parent=f"projects/{number}/locations/global",
+            aspect_type_id=RULE_TYPE_ID,
+            aspect_type=_rule_type(dp),
+        ).result()
+    except AlreadyExists:
+        pass
+
+    def overview(content: str) -> dict:
+        return {OVERVIEW_KEY: {"content": content}}
+
+    jobs = [(f"{terms_group}/{gname}", overview(f"<p>{_h(spec['glossary']['overview'])}</p>"))]
+    for cid, c in spec["categories"].items():
+        jobs.append((f"{terms_group}/{gname}/categories/{cid}", overview(f"<p>{_h(c['overview'])}</p>")))
+    ruled = 0
+    for tid, t in spec["terms"].items():
+        aspects = overview(term_overview(tid, spec, models))
+        if rule := calculation_rule(t, models):
+            aspects[f"{number}.global.{RULE_TYPE_ID}"] = {"metrics": rule}
+            ruled += 1
+        jobs.append((f"{terms_group}/{gname}/terms/{tid}", aspects))
     with ThreadPoolExecutor(max_workers=8) as pool:
-        list(pool.map(lambda j: _set_overview(catalog, *j), jobs))
+        list(pool.map(lambda j: _set_aspects(catalog, *j), jobs))
     log(f"  overviews on the glossary, {len(spec['categories'])} categories and {len(spec['terms'])} terms")
+    log(f"  calculation rules on {ruled} terms")
 
     sch = schema()
     group = f"projects/{number}/locations/{s.catalog_location}/entryGroups/@bigquery/entries"
@@ -418,7 +490,7 @@ def write_overviews(s: Settings, number: str, gname: str, spec: dict) -> None:
     def table(name: str) -> bool:
         entry = f"{group}/bigquery.googleapis.com/projects/{s.project}/datasets/{s.dataset}/tables/{name}"
         try:
-            _set_overview(catalog, entry, table_overview(name, sch, spec, models))
+            _set_aspects(catalog, entry, overview(table_overview(name, sch, spec, models)))
             return True
         except NotFound:
             log(f"  {name}: not in Knowledge Catalog yet (run Task 9 first, or again in a minute)")
@@ -609,7 +681,7 @@ def create_agent(s: Settings) -> str:
         ],
         glossary_terms=[
             gda.GlossaryTerm(
-                display_name=t["display_name"], description=t["description"], labels=t.get("synonyms", [])
+                display_name=t["display_name"], description=full_description(t), labels=t.get("synonyms", [])
             )
             for t in terms.values()
         ],
@@ -743,6 +815,8 @@ def clean(s: Settings) -> None:
     for cid in spec["categories"]:
         gone(f"category {cid}", client.delete_glossary_category, name=f"{gname}/categories/{cid}")
     gone(f"glossary {spec['glossary']['id']}", client.delete_glossary, name=gname)
+    rule_type = f"projects/{number}/locations/global/aspectTypes/{RULE_TYPE_ID}"
+    gone(f"aspect type {RULE_TYPE_ID}", catalog.delete_aspect_type, name=rule_type)
     bigquery.Client(project=s.project).delete_dataset(
         f"{s.project}.{s.dataset}", delete_contents=True, not_found_ok=True
     )

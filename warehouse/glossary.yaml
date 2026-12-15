@@ -286,6 +286,13 @@ terms:
     semantic: [sales.customer_region, nps.customer_region]
     values: [Southeast, South, Northeast, Center-West, North]
     notes: Use it for delivery questions. Anonymous store purchases have no customer region.
+    example:
+      question: NPS of online orders by customer region in 2026
+      model: nps
+      metrics: [nps, responses]
+      dimensions: [customer_region]
+      filters: {channel: [Website, App], year: ["2026"]}
+      order_by: nps
     links: [dim_customer.region]
     related: [store-region, nps]
   detractor:
