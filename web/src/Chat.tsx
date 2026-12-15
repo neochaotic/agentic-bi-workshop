@@ -115,10 +115,10 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
         {messages.map((m, i) => (
           <div key={i} className={`bubble ${m.role}${m.error ? " error" : ""}`}>
             {m.answer && (m.answer.delegated || m.answer.queries.length > 0) && <Trust delegated={m.answer.delegated} />}
-            <p>{m.text}</p>
             {m.answer && <AnswerChart answer={m.answer} model={model} />}
+            <p>{m.text}</p>
             {m.answer?.drafts?.map((id) => (
-              <button key={id} className="chip draft-link" onClick={(e) => onOpenDashboard(id, e.currentTarget)}>Open draft: {id}</button>
+              <button key={id} className="chip draft-link" onClick={(e) => onOpenDashboard(id, e.currentTarget)}>{m.answer!.drafts!.length > 1 ? `Open the draft: ${id.replaceAll("_", " ")}` : "Open the draft"}</button>
             ))}
             {m.answer && (m.answer.queries.length > 0 || !!m.answer.terms?.length) && <Provenance answer={m.answer} model={model} withTerm={info.explained ?? []} />}
           </div>

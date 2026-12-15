@@ -94,9 +94,9 @@ within their free tiers for a lab. Part 8 deletes it all.
 | 3. Warehouse | 9 to 10 | 6 min | 16 to 22 | done; the warehouse build runs 1:10 |
 | 4. Knowledge | 11 to 13 | 6 min | 22 to 28 | glossary 1:10, data agent 10 s |
 | 5. Cloud Run | 14 to 16 | 8 min | 28 to 36 | only a 20 s update: the warm-up deployed already |
-| 6. Agents | 17 to 18 | 24 min | 36 to 60 | each answer 25 to 60 s; the longest part, keep time here |
-| 7. Under the hood | 19 | 6 min | 60 to 66 | |
-| 8. Clean up | 20 | 4 min | 66 to 70 | |
+| 6. Agents | 17 to 18 | 28 min | 36 to 64 | each answer 15 to 60 s; the longest part, keep time here |
+| 7. Under the hood | 19 | 6 min | 64 to 70 | |
+| 8. Clean up | 20 | 4 min | 70 to 74 | |
 
 **Average time of the commands**, without reading or explaining:
 
@@ -840,10 +840,58 @@ answer has a label: **Official** when every number comes from the metrics,
 
 ### Task 17. Ask the agents
 
-⏱ Task: 15 min · ⚙️ Commands: 25 to 60 s per answer; the exploratory one up to 2 min
+⏱ Task: 20 min · ⚙️ Commands: 15 to 60 s per answer; the exploratory one up to 2 min
 
-First the question of Task 8, now on real data: `What was the net revenue by
-channel in 2026?`. Same agent, same metric, different data.
+**1. Explore with clicks first.** Open the **Categories** page. In *Gross
+margin % by category*:
+
+1. Click the **Home** bar. A small menu opens: choose **Month**.
+2. One month falls below zero. Click it and choose **Promotion**. Which
+   promotion did it?
+3. Click **Home** in the path above the chart to go back one step, click the
+   same month again and choose the question under **Ask**. While you wait, the
+   chat shows each step of the agent.
+
+**Check:** the month is `2026-08`, the promotion is the *Home Mega Sale 2026*,
+and the answer is labelled **Official** and comes with a chart. **SQL** on the
+card shows the query that each click compiled: nobody wrote SQL.
+
+**2. Ask what a number means.** Type `What does net revenue mean, and who owns
+it?`. The agent reads the answer from Knowledge Catalog. Click **Net revenue**
+under the answer: its definition, official formula, owner and column.
+
+**3. Change the meaning, live.** Keep the app open. In tab 1, change the
+definition in the catalog:
+
+▶ **Run**
+
+```bash
+source ~/mirante.env
+gcloud dataplex glossaries terms update net-revenue --quiet \
+  --glossary=retail-workshop --location=global \
+  --description="What customers really paid, after discounts. Edited live in class."
+```
+
+Wait 20 seconds and ask the same question again.
+
+**Check:** the answer uses the new text. You deployed nothing: the catalog is
+the source, and the app and the agent read it. If it still shows the old text,
+wait a few more seconds and ask again.
+
+Now put the official text back:
+
+▶ **Run**
+
+```bash
+source ~/mirante.env
+gcloud dataplex glossaries terms update net-revenue --quiet \
+  --glossary=retail-workshop --location=global \
+  --description="Amount charged to customers after discounts and before returns. The headline sales number. Refunds are not subtracted; for money kept after returns, subtract Refund. Also called: revenue, sales, faturamento, receita, receita líquida."
+```
+
+**4. Ask the agents.** First the question of Task 8, now on real data: `What
+was the net revenue by channel in 2026?`. Same agent, same metric, different
+data.
 
 Then ask each question and compare with the expected answer:
 
@@ -895,18 +943,35 @@ app's.
 
 ### Task 18. Ask the agent for a dashboard
 
-⏱ Task: 6 min · ⚙️ Commands: the designer takes 1 to 2 min
+⏱ Task: 8 min · ⚙️ Commands: the designer takes 1 to 2 min
 
-In the chat, ask:
+Reload the page. The empty chat offers four dashboards to build. Click
+**Returns**, which sends this request:
 
 ```
 Build a dashboard about returns: where, which categories and why.
 ```
 
-**Check:** the answer has a button **Open draft: <id>**; the designer picks
-the id, so it changes from run to run (`returns_overview`,
-`product_returns`...). Click it: it opens as a new tab marked **Draft**, with
-its own pages. Review the charts, then click **Publish** (or **Discard**).
+**Check:** the chat shows the designer's steps, and then the answer has a
+button **Open the draft**. Click it: the dashboard opens as a new tab marked
+**Draft**, with its own pages. The designer chooses the title and the charts, so
+they change from run to run.
+
+Review it like a person who signs it:
+
+1. Open each page: every chart must have data and answer its title.
+2. Click a bar or a row and split it, as in Task 17. The designer chose what
+   each chart can be split by, and its ready questions.
+3. Click **Publish** (or **Discard**).
+
+🔹 **Optional:** the other three dashboards, one at a time (reload the page to
+see the buttons again):
+
+| Button | Who would use it | What to look for |
+|---|---|---|
+| **Promotion payoff** | marketing | revenue went up and the margin turned negative: would you repeat it? |
+| **Stockouts** | operations | Electronics in the Recife stores, since June 2026 |
+| **Customer satisfaction** | customer service | NPS fell in Q3 2026, and Delivery is the complaint |
 
 A published dashboard is a YAML file in `dashboards/`, like `sales.yaml`. On
 Cloud Run that file lives on the instance's disk: it is gone when Cloud Run
@@ -992,6 +1057,14 @@ not deployed.
 
 **What you just did:** saw how one question becomes model calls and tool
 calls, and how the analyst hands work to the explorer and the designer.
+
+💬 **In production?** Here the screen and the agents share one Cloud Run
+service: one deploy, easy to teach. The price is that chats and drafts live in
+its memory. With many users, the same ADK agents can run on **Agent Runtime**
+(formerly Vertex AI Agent Engine), part of Google's **Gemini Enterprise Agent
+Platform** (the new home of Vertex AI), which keeps the sessions for you. The
+agents' code stays the same; the deploy, the connection to the screen and the
+permissions change.
 
 ---
 

@@ -55,7 +55,8 @@ class Progress(BasePlugin):
         if tool == "query_metrics":
             names = [self._labels.get(i, str(i)) for i in _list(args.get("metrics"))]
             by = [self._labels.get(i, str(i)) for i in _list(args.get("dimensions"))]
-            return f"Querying {', '.join(names)}" + (f" by {', '.join(by).lower()}" if by else "")
+            shown = ", ".join(names[:2]) + (f" and {len(names) - 2} more" if len(names) > 2 else "")
+            return f"Querying {shown}" + (f" by {', '.join(by).lower()}" if by else "")
         if tool == "explain_term":
             return f"Reading “{str(args.get('term', ''))[:60]}” in the business glossary"
         return FIXED.get(tool, "")

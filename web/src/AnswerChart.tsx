@@ -16,7 +16,10 @@ export function chartOf(answer: Answer, model: Model): { type: "bar" | "line"; r
     const metrics = q.columns.filter((c) => c in model.metrics);
     if (dims.length !== 1 || !metrics.length) continue;
     const by = dims[0];
-    const same = metrics.filter((m) => model.metrics[m].format === model.metrics[metrics[0]].format).slice(0, 3);
+    const most = (m: string) => Math.max(...q.rows.map((r) => Math.abs(Number(r[q.columns.indexOf(m)]) || 0)));
+    const top = most(metrics[0]);
+    // one axis: the same unit and a similar size, or the small one becomes a flat line
+    const same = metrics.filter((m) => model.metrics[m].format === model.metrics[metrics[0]].format && most(m) <= top * 5 && most(m) >= top / 5).slice(0, 3);
     const type = model.dimensions[by].time ? "line" : "bar";
     const keep = [by, ...(type === "bar" ? same.slice(0, 1) : same)];
     const at = keep.map((c) => q.columns.indexOf(c));

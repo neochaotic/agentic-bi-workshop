@@ -17,6 +17,11 @@ it("draws months as a line, in order, with the metrics that share an axis", () =
   expect(c.res.rows[0]).toEqual(["2026-01", 1, 1]);
 });
 
+it("leaves out a metric of another size, which would flatten the line", () => {
+  const c = chartOf(answer({ columns: ["month", "rev", "cost"], rows: [["2026-01", 40, 5000], ["2026-02", 30, 5100]] }), model)!;
+  expect(c.res.columns).toEqual(["month", "rev"]);
+});
+
 it("drops a dimension that is only a filter", () => {
   const c = chartOf(answer({ columns: ["year", "cat", "rev"], rows: [["2026", "Home", 1], ["2026", "Toys", 2]] }), model)!;
   expect([c.type, c.by]).toEqual(["bar", "cat"]);
