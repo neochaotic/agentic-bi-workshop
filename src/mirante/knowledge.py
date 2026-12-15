@@ -2,7 +2,7 @@
 explain a number with the same words, owner and rule people see in the console.
 
 `mirante dw glossary` writes the glossary; this module only reads it, live. An
-edit made in the console shows up here within a minute, without a deploy. On
+edit made in the console shows up here in seconds, without a deploy. On
 the sample source, or if the catalog cannot be read, the same terms come from
 warehouse/glossary.yaml and say so in `source`."""
 
@@ -21,7 +21,7 @@ from .semantic import Model
 log = logging.getLogger("mirante")
 CATALOG = "Knowledge Catalog"
 FILE = "warehouse/glossary.yaml"
-FRESH = 60  # seconds a term stays in memory
+FRESH = 10  # seconds a term stays in memory
 
 
 class Rule(BaseModel):

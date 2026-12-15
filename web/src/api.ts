@@ -7,6 +7,9 @@ export interface Metric { label: string; format: "number" | "currency" | "percen
 export interface Dimension { label: string; type: string; description?: string }
 export interface Model { metrics: Record<string, Metric>; dimensions: Record<string, Dimension>; questions: string[] }
 
+/** One click down: the member clicked and the dimension to split it by. */
+export interface Step { member: string; by: string }
+
 export interface Chart {
   id: string;
   title: string;
@@ -14,7 +17,10 @@ export interface Chart {
   width: number;
   metrics: string[];
   dimensions: string[] | null;
+  /** Ready questions; the ones with {member} are about the member clicked. */
   ask?: string[];
+  /** Dimensions a click on a member can split it by. */
+  drill?: string[];
 }
 export interface Dashboard {
   id: string;
@@ -28,7 +34,7 @@ export interface Dashboard {
 }
 export interface Page { id: string; title: string; charts: Chart[] }
 export interface DashboardRef { id: string; title: string; draft: boolean }
-export interface QueryResult { model: string; columns: string[]; rows: unknown[][]; sql: string; source: string; bytes_processed: number; verified_query?: string }
+export interface QueryResult { model: string; columns: string[]; rows: unknown[][]; sql: string; source: string; bytes_processed: number; verified_query?: string; type?: Chart["type"]; ignored?: string[]; cut?: boolean }
 export interface Info { source: string; agent: boolean; agent_model: string; data_agent: boolean; explained?: string[] }
 export interface Answer { text: string; model: string; queries: QueryResult[]; delegated?: boolean; drafts?: string[]; terms?: TermRef[] }
 /** A business term the answer explained. */
@@ -64,12 +70,12 @@ export const api = {
   model: () => call<Model>("/api/model"),
   dashboards: () => call<DashboardRef[]>("/api/dashboards"),
   dashboard: (id: string) => call<Dashboard>(`/api/dashboards/${encodeURIComponent(id)}`),
-  chart: (dash: string, chart: string, filters: Filters) =>
-    call<QueryResult>(`/api/dashboards/${encodeURIComponent(dash)}/charts/${encodeURIComponent(chart)}`, post({ filters })),
+  chart: (dash: string, chart: string, filters: Filters, drill: Step[]) =>
+    call<QueryResult>(`/api/dashboards/${encodeURIComponent(dash)}/charts/${encodeURIComponent(chart)}`, post({ filters, drill })),
   publish: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}/publish`, { method: "POST", headers: SAME_APP }),
   discard: (id: string) => call<unknown>(`/api/dashboards/${encodeURIComponent(id)}`, { method: "DELETE", headers: SAME_APP }),
   term: (id: string) => call<Term>(`/api/terms/${encodeURIComponent(id)}`),
   values: (dimension: string) => call<unknown[]>(`/api/dimensions/${encodeURIComponent(dimension)}/values`),
-  ask: (body: { question: string; session_id: string; dashboard: string; chart?: string; filters: Filters }) =>
+  ask: (body: { question: string; session_id: string; dashboard: string; chart?: string; filters: Filters; drill: Step[]; member?: string }) =>
     call<Answer>("/api/ask", post(body)),
 };

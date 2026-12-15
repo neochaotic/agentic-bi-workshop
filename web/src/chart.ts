@@ -34,7 +34,7 @@ export function buildOption(chart: Chart, model: Model, res: QueryResult, colors
     type: "category" as const,
     data: horizontal ? [...categories].reverse() : categories,
     // bars: every category gets its label; lines (time): skip labels that would overlap
-    axisLabel: horizontal ? { color: colors.text, interval: 0 } : { color: colors.text, hideOverlap: true },
+    axisLabel: horizontal ? { color: colors.text, interval: 0, width: 160, overflow: "truncate" as const } : { color: colors.text, hideOverlap: true },
     axisLine: { lineStyle: { color: colors.border } },
     axisTick: { show: false },
   };
@@ -55,6 +55,7 @@ export function buildOption(chart: Chart, model: Model, res: QueryResult, colors
         type: horizontal ? ("bar" as const) : ("line" as const),
         data: horizontal ? [...data].reverse() : data,
         smooth: false,
+        barMaxWidth: 40, // one bar alone must not fill the card
         symbolSize: 6,
         lineStyle: { width: 3 },
         itemStyle: horizontal ? { borderRadius: [0, 4, 4, 0] } : undefined,

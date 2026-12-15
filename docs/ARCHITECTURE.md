@@ -121,8 +121,8 @@ flowchart LR
 * Knowledge Catalog reads BigQuery's descriptions by itself.
 * The app reads the glossary back, live (`src/mirante/knowledge.py`): the analyst
   explains a term with `explain_term`, and each metric under an answer opens its
-  definition, official formula and owner. An edit in the console shows up within
-  a minute. If the catalog's formula is not the one the semantic layer runs, the
+  definition, official formula and owner. An edit in the console shows up in
+  seconds. If the catalog's formula is not the one the semantic layer runs, the
   app says so. On made-up data the same terms come from the YAML file.
 * The glossary is created through the API. The data agent API does not read
   it from the catalog, so `dw agent` sends the same terms in the agent's

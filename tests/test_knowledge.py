@@ -49,7 +49,7 @@ def test_falls_back_to_the_file_when_the_catalog_cannot_be_read(catalog):
     assert Knowledge(catalog.models, denied).term("net_revenue").source == FILE
 
 
-def test_reads_again_only_after_a_minute(catalog, monkeypatch):
+def test_reads_again_only_when_the_copy_is_old(catalog, monkeypatch):
     now, reads = [1000.0], []
     monkeypatch.setattr(knowledge.time, "monotonic", lambda: now[0])
     k = Knowledge(catalog.models, lambda tid: reads.append(tid) or LIVE)

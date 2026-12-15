@@ -1,10 +1,22 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from "react";
+import { api, type Answer, type Chart, type Filters, type Info, type QueryResult, type Step } from "./api";
 import { Terms } from "./Terms";
-import { api, type Answer, type Chart, type Filters, type Info, type QueryResult } from "./api";
+import { chartQuestions } from "./drill";
 
 interface Message { role: "user" | "model"; text: string; answer?: Answer; error?: boolean }
 
+/** What a question is about: ids and members only, the server writes the context for the agent. */
+interface Topic { chart: Chart | null; drill: Step[]; member?: string }
+
+export interface ChatHandle {
+  ask: (question: string, about: Topic) => void;
+  focus: () => void;
+}
+
 interface Props {
+  ref?: Ref<ChatHandle>;
+  busy: boolean;
+  onBusy: (busy: boolean) => void;
   info: Info;
   questions: string[];
   /** Metric and dimension labels, by id. */
@@ -12,17 +24,26 @@ interface Props {
   dashboard: string;
   filters: Filters;
   chart: Chart | null;
+  drill: Step[];
   onClearChart: () => void;
   onOpenDashboard: (id: string, from: HTMLElement) => void;
 }
 
 /** The agent panel. The server keeps the conversation in an ADK session; the browser only names it. */
-export function Chat({ info, questions, labels = {}, dashboard, filters, chart, onClearChart, onOpenDashboard }: Props) {
+export function Chat({ ref, busy, onBusy, info, questions, labels = {}, dashboard, filters, chart, drill, onClearChart, onOpenDashboard }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
   const [sessionId] = useState(() => crypto.randomUUID());
   const list = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useImperativeHandle(ref, () => ({
+    ask: (question, about) => {
+      void ask(question, about);
+      panel.current?.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" }); // on a phone the chat is below
+    },
+    focus: () => input.current?.focus(),
+  }));
 
   // Show what just arrived: a long answer from its first line, a new draft down to its button.
   useEffect(() => {
@@ -32,18 +53,18 @@ export function Chat({ info, questions, labels = {}, dashboard, filters, chart, 
     box.scrollTop = last.querySelector(".draft-link") ? box.scrollHeight : last.offsetTop - box.offsetTop - 16;
   }, [messages, busy]);
 
-  async function ask(question: string) {
+  async function ask(question: string, about: Topic = { chart, drill }) {
     if (!question.trim() || busy) return;
     setMessages((ms) => [...ms, { role: "user", text: question }]);
     setText("");
-    setBusy(true);
+    onBusy(true);
     try {
-      const answer = await api.ask({ question, session_id: sessionId, dashboard, chart: chart?.id, filters });
+      const answer = await api.ask({ question, session_id: sessionId, dashboard, filters, chart: about.chart?.id, drill: about.drill, member: about.member });
       setMessages((ms) => [...ms, { role: "model", text: answer.text, answer }]);
     } catch (e) {
       setMessages((ms) => [...ms, { role: "model", text: (e as Error).message, error: true }]);
     } finally {
-      setBusy(false);
+      onBusy(false);
     }
   }
 
@@ -51,10 +72,11 @@ export function Chat({ info, questions, labels = {}, dashboard, filters, chart, 
     e.preventDefault();
     void ask(text);
   };
-  const suggestions = chart?.ask?.length ? chart.ask : questions.slice(0, 3);
+  const aboutChart = chart ? chartQuestions(chart) : [];
+  const suggestions = aboutChart.length ? aboutChart : questions.slice(0, 3);
 
   return (
-    <aside className="chat" aria-label="Ask the data">
+    <aside ref={panel} className="chat" aria-label="Ask the data">
       <header className="chat-head">
         <div>
           <h2>Ask the data</h2>
@@ -64,7 +86,7 @@ export function Chat({ info, questions, labels = {}, dashboard, filters, chart, 
       </header>
       {chart && (
         <p className="context">
-          About: <strong>{chart.title}</strong>{" "}
+          About: <strong>{[chart.title, ...drill.map((s) => s.member)].join(" › ")}</strong>{" "}
           <button className="link" onClick={onClearChart}>clear</button>
         </p>
       )}
@@ -96,12 +118,14 @@ export function Chat({ info, questions, labels = {}, dashboard, filters, chart, 
       </div>
       <form className="ask" onSubmit={submit}>
         <label htmlFor="question" className="sr-only">Your question</label>
-        <input id="question" value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask about the business…" disabled={!info.agent} maxLength={2000} />
+        <input ref={input} id="question" value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask about the business…" disabled={!info.agent} maxLength={2000} />
         <button className="accent" disabled={busy || !info.agent}>Send</button>
       </form>
     </aside>
   );
 }
+
+const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** One label per answer; "See the SQL" tells who wrote each query. */
 function Trust({ delegated }: { delegated?: boolean }) {

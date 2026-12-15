@@ -31,10 +31,11 @@ code, pre { font-family: var(--font-mono); }
 
 .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 760px) { .grid > * { grid-column: span 12 !important; } }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.card { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .card-actions { display: flex; gap: 6px; }
-.echart { width: 100%; height: 260px; }
+.echart { width: 100%; height: 260px; isolation: isolate; /* its tooltip stays under the menu */ }
+.echart:focus, .card-head h2:focus { outline: none; } /* focused by the app, not by Tab */
 
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 .kpi { display: flex; flex-direction: column; gap: 6px; padding: 4px; }
@@ -130,3 +131,43 @@ details summary { color: var(--brand); font-weight: 600; cursor: pointer; }
 .page-tab:hover { color: var(--text); }
 .page-tab.on { color: var(--brand); border-bottom-color: var(--accent); }
 .page-count { font-size: 11px; font-weight: 500; background: var(--surface-alt); color: var(--text-muted); border-radius: 999px; padding: 1px 7px; }
+
+/* Drill-down: the path, the page filters that came from a click, the members. */
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; font-size: 13px; color: var(--text-muted); }
+.crumbs > :not(:first-child)::before { content: "\203A"; display: inline-block; margin: 0 6px; color: var(--text-muted); font-weight: 400; }
+.crumbs strong { color: var(--text); font-weight: 600; }
+.crumb { background: none; border: 0; padding: 4px 0; color: var(--brand); }
+.crumb:hover { text-decoration: underline; }
+.page-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chip.on { background: color-mix(in srgb, var(--brand) 12%, var(--surface)); border-color: var(--brand); font-weight: 600; }
+.pickable { cursor: pointer; }
+.pickable:hover { background: var(--surface-alt); }
+.member { background: none; border: 0; padding: 0; color: inherit; text-align: left; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.pickable:hover .member { color: var(--brand); text-decoration-color: currentColor; }
+
+/* Ready questions under a chart. */
+.questions { margin-top: auto; display: flex; flex-wrap: wrap; gap: 2px 16px; padding-top: 8px; border-top: 1px solid var(--border); }
+.question { background: none; border: 0; padding: 4px 0; font-size: 12px; color: var(--brand); text-align: left; }
+.question:hover:enabled { text-decoration: underline; }
+
+/* The menu of the member that was clicked. */
+.menu { position: absolute; z-index: 20; width: 300px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: 0 12px 32px rgb(0 0 0 / 0.22); }
+.menu:focus { outline: none; }
+.menu-head { padding: 12px 14px 10px; }
+.menu-head p { font-size: 15px; overflow-wrap: anywhere; }
+.menu-part { display: flex; flex-direction: column; gap: 2px; padding: 8px 6px; border-top: 1px solid var(--border); }
+.menu-label { padding: 0 8px 4px; font-size: 12px; color: var(--text-muted); }
+.menu-drills { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 4px; }
+.drill { background: color-mix(in srgb, var(--brand) 12%, var(--surface)); color: var(--brand); border: 0; border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 600; }
+.drill:hover { background: var(--brand); color: var(--on-brand); }
+.menu-item { background: none; border: 0; border-radius: 8px; padding: 7px 8px; font-size: 13px; line-height: 1.35; color: var(--text); text-align: left; overflow-wrap: anywhere; }
+.menu-item:hover:enabled { background: var(--surface-alt); }
+.menu :focus-visible { outline-offset: -1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .menu { animation: menu-in 0.12s ease-out; }
+  @keyframes menu-in { from { opacity: 0; } }
+}
+@media (pointer: coarse) {
+  .drill, .menu-item { padding-block: 11px; }
+  .question, .crumb { padding-block: 8px; }
+}
