@@ -190,7 +190,7 @@ function FilterBar({ dash, model, filters, onChange }: { dash: Dashboard; model:
   return (
     <div className="filters">
       {dash.filters.map((f) => (
-        <FilterSelect key={f.dimension} id={f.dimension} dashboard={dash.id} label={f.label || model.dimensions[f.dimension]?.label}
+        <FilterSelect key={f.dimension} id={f.dimension} label={f.label || model.dimensions[f.dimension]?.label}
           value={filters[f.dimension]?.[0] ?? ""}
           onChange={(v) => onChange({ ...filters, [f.dimension]: v ? [v] : [] })} />
       ))}
@@ -198,11 +198,11 @@ function FilterBar({ dash, model, filters, onChange }: { dash: Dashboard; model:
   );
 }
 
-function FilterSelect({ id, dashboard, label, value, onChange }: { id: string; dashboard: string; label: string; value: string; onChange: (v: string) => void }) {
+function FilterSelect({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
   const [values, setValues] = useState<string[]>([]);
   useEffect(() => {
-    api.values(id, dashboard).then((vs) => setValues(vs.map(String)), () => setValues([]));
-  }, [id, dashboard]);
+    api.values(id).then((vs) => setValues(vs.map(String)), () => setValues([]));
+  }, [id]);
   const options = useMemo(() => (value && !values.includes(value) ? [value, ...values] : values), [value, values]);
   return (
     <label className="filter">

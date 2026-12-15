@@ -2,6 +2,7 @@ import type { Metric } from "./api";
 
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+const cents = new Intl.NumberFormat("en-US", { style: "currency", currency: "BRL" }); // small amounts, like a ticket
 const percentAxis = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
 const percent = new Intl.NumberFormat("en-US", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
@@ -9,7 +10,7 @@ const percent = new Intl.NumberFormat("en-US", { style: "percent", minimumFracti
 export function formatValue(value: unknown, format: Metric["format"] | undefined): string {
   const n = typeof value === "number" ? value : Number(value);
   if (value === null || value === undefined || Number.isNaN(n)) return "—";
-  if (format === "currency") return currency.format(n);
+  if (format === "currency") return (Math.abs(n) < 1000 ? cents : currency).format(n);
   if (format === "percent") return percent.format(n);
   return number.format(n);
 }
