@@ -67,8 +67,11 @@ root_agent = LlmAgent(
     model="gemini-4-hydrogen",
     instruction=f"Answer questions about the Maré retail data by asking the data agent {DATA_AGENT}. "
     "Say that the numbers are exploratory and show the SQL it ran.",
-    tools=[DataAgentToolset(tool_filter=["ask_data_agent"],
-                            credentials_config=DataAgentCredentialsConfig(credentials=creds))],
+    tools=[
+        DataAgentToolset(
+            tool_filter=["ask_data_agent"], credentials_config=DataAgentCredentialsConfig(credentials=creds)
+        )
+    ],
 )
 ```
 
