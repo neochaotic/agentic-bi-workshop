@@ -854,6 +854,10 @@ margin % by category*:
    chat shows each step of the agents and a clock; afterwards, the steps stay
    under the answer, in **How the agents got here**.
 
+> 🔹 **Optional:** click any bar and choose **Ask something else about …**. The
+> chat shows what you clicked next to *About*: write your own question, such as
+> `Which products sell the most here?`.
+
 **Check:** the month is `2026-08`, the promotion is the *Home Mega Sale 2026*,
 and the answer is labelled **Official** and comes with a chart. **SQL** on the
 card shows the query that each click compiled: nobody wrote SQL.

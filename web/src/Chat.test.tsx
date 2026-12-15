@@ -10,7 +10,7 @@ function Screen({ info }: { info: object }) {
   const [busy, setBusy] = useState(false); // the page owns it: the charts use it too
   return (
     <Chat info={{ source: "sample", agent: true, agent_model: "fake", data_agent: true, ...info }} questions={["How much?"]} model={{ metrics: {}, dimensions: {}, questions: [] }}
-      dashboard="sales" filters={{}} chart={null} drill={[]} busy={busy} onBusy={setBusy} onClearChart={() => {}} onOpenDashboard={() => {}} />
+      dashboard="sales" filters={{}} chart={null} drill={[]} busy={busy} onBusy={setBusy} onAsked={() => {}} onClearChart={() => {}} onOpenDashboard={() => {}} />
   );
 }
 
@@ -70,7 +70,7 @@ it("sends a question from a card with what it is about, as ids and members", asy
   const drill = [{ member: "Home", by: "month" }];
   render(
     <Chat ref={ref} info={{ source: "sample", agent: true, agent_model: "fake", data_agent: true }} questions={["How much?"]} model={{ metrics: {}, dimensions: {}, questions: [] }} busy={false} onBusy={() => {}}
-      dashboard="sales" filters={{ year: ["2026"] }} chart={chart} drill={drill} onClearChart={() => {}} onOpenDashboard={() => {}} />,
+      dashboard="sales" filters={{ year: ["2026"] }} chart={chart} drill={drill} onAsked={() => {}} onClearChart={() => {}} onOpenDashboard={() => {}} />,
   );
   expect(screen.getByText("Margin › Home")).toBeTruthy();
   expect(screen.getByText("How much?")).toBeTruthy(); // a question with {member} needs a click, so it is not offered here
@@ -81,21 +81,21 @@ it("sends a question from a card with what it is about, as ids and members", asy
 
 it("sends a typed question about the member picked on a chart", async () => {
   const sent = vi.spyOn(api, "askStream").mockResolvedValue({ text: "ok", model: "fake", queries: [] });
-  Element.prototype.scrollIntoView = () => {};
-  window.matchMedia ??= (() => ({ matches: true })) as never;
-  const ref = createRef<ChatHandle>();
-  const chart: Chart = { id: "margin", title: "Margin", type: "bar", width: 6, metrics: ["m"], dimensions: ["category"] };
-  render(
-    <Chat ref={ref} info={{ source: "sample", agent: true, agent_model: "fake", data_agent: true }} questions={[]} model={{ metrics: {}, dimensions: {}, questions: [] }} busy={false} onBusy={() => {}}
-      dashboard="sales" filters={{}} chart={chart} drill={[]} onClearChart={() => {}} onOpenDashboard={() => {}} />,
-  );
-  act(() => ref.current!.focus("Home"));
+  const chart: Chart = { id: "margin", title: "Margin", type: "bar", width: 6, metrics: ["m"], dimensions: ["category"], ask: ["Which is best?"] };
+  function Page() {
+    const [member, setMember] = useState<string | undefined>("Home");
+    return (
+      <Chat info={{ source: "sample", agent: true, agent_model: "fake", data_agent: true }} questions={[]} model={{ metrics: {}, dimensions: {}, questions: [] }} busy={false} onBusy={() => {}}
+        dashboard="sales" filters={{}} chart={chart} drill={[]} member={member} onAsked={() => setMember(undefined)} onClearChart={() => {}} onOpenDashboard={() => {}} />
+    );
+  }
+  render(<Page />);
   expect(screen.getByText("Margin › Home")).toBeTruthy();
   const box = screen.getByPlaceholderText("Ask about Home…");
   fireEvent.change(box, { target: { value: "Why so low?" } });
   fireEvent.submit(box.closest("form")!);
   await screen.findByText("ok");
-  expect(sent).toHaveBeenLastCalledWith(expect.objectContaining({ question: "Why so low?", chart: "margin", member: "Home" }), expect.any(Function), expect.any(AbortSignal));
+  expect(sent.mock.lastCall![0]).toMatchObject({ question: "Why so low?", chart: "margin", member: "Home" });
   expect(screen.getByText("Margin")).toBeTruthy(); // the next question is about the chart again
 });
 

@@ -25,7 +25,9 @@ export function App() {
   const [dash, setDash] = useState<Dashboard | null>(null);
   const [list, setList] = useState<DashboardRef[]>([]);
   const [filters, setFilters] = useState<Filters>({});
-  const [askChart, setAskChart] = useState<Chart | null>(null);
+  const [about, setAbout] = useState<{ chart: Chart; member?: string } | null>(null); // what a typed question is about
+  const askChart = about?.chart ?? null;
+  const setAskChart = (chart: Chart | null, member?: string) => setAbout(chart && { chart, member });
   const [page, setPage] = useState("");
   const [drills, setDrills] = useState<Record<string, Step[]>>({}); // how far down each chart is, by chart id
   const [busy, setBusy] = useState(false); // the agent is answering
@@ -81,7 +83,10 @@ export function App() {
     }
   }
 
+  const forgetMember = () => setAbout((a) => a && { chart: a.chart });
+
   function changeFilters(next: Filters) {
+    forgetMember(); // it may not be there any more
     setFilters(next);
     setDrills((ds) => Object.fromEntries((dash?.charts ?? []).map((c) => [c.id, fitDrill(c, ds[c.id] ?? TOP, next)])));
   }
@@ -171,7 +176,7 @@ export function App() {
                 onFilter={(d, member) => changeFilters({ ...filters, [d]: member === null ? [] : [member] })}
                 chat={info.agent ? {
                   busy,
-                  open: (chart, member) => { setAskChart(chart); chat.current?.focus(member); },
+                  open: (chart, member) => { setAskChart(chart, member); chat.current?.focus(); },
                   ask: (chart, question, member) => {
                     setAskChart(chart);
                     chat.current?.ask(question, { chart, drill: drills[chart.id] ?? TOP, member });
@@ -180,7 +185,7 @@ export function App() {
             ))}
           </div>
         </main>
-        <Chat ref={chat} info={info} busy={busy} onBusy={setBusy} questions={model.questions} model={model} dashboard={dash.id} filters={filters} chart={askChart} drill={(askChart && drills[askChart.id]) ?? TOP} onClearChart={() => setAskChart(null)} onOpenDashboard={(id, from) => void openDraft(id, from)} />
+        <Chat ref={chat} info={info} busy={busy} onBusy={setBusy} questions={model.questions} model={model} dashboard={dash.id} filters={filters} chart={askChart} drill={(askChart && drills[askChart.id]) ?? TOP} member={about?.member} onAsked={forgetMember} onClearChart={() => setAskChart(null)} onOpenDashboard={(id, from) => void openDraft(id, from)} />
       </div>
     </>
   );

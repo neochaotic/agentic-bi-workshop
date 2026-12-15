@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { place } from "./drill";
+import { place, short } from "./drill";
 
 interface Props {
   /** The mark or the row the menu belongs to, in window coordinates. */
@@ -70,7 +70,7 @@ export function MemberMenu({ anchor, member, value, dimension, drills, questions
         <div className="menu-part" role="group" aria-label={`Ask about ${member}`}>
           <span className="menu-label">{busy ? "Ask (wait for the current answer)" : "Ask"}</span>
           {questions.map((q) => <button key={q} className="menu-item" disabled={busy} onClick={() => onAsk(q)}>{q}</button>)}
-          {onAskOther && <button className="menu-item" onClick={onAskOther}>Ask something else about <strong>{member}</strong>…</button>}
+          {onAskOther && <button className="menu-item" onClick={onAskOther}>Ask something else about <strong>{short(member)}</strong>…</button>}
         </div>
       )}
       <div className="menu-part">

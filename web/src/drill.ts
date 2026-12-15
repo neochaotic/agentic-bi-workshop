@@ -36,7 +36,7 @@ export function memberQuestions(chart: Chart, drill: Step[], member: string, met
   return [`What explains the ${metric} of ${[...drill.map((s) => s.member), member].map(short).join(", ")}?`];
 }
 
-const short = (s: string) => (s.length > 80 ? `${s.slice(0, 79)}…` : s);
+export const short = (s: string) => (s.length > 80 ? `${s.slice(0, 79)}…` : s);
 
 /** "Store region" -> "All store regions", "Category" -> "All categories". */
 export function allOf(label: string): string {
