@@ -684,13 +684,13 @@ bq query --project_id="$PROJECT_ID" --use_legacy_sql=false --quiet \
   "GRANT \`roles/bigquery.dataViewer\` ON SCHEMA \`$PROJECT_ID.$MIRANTE_DATASET\` TO 'serviceAccount:$RUN_SA'" \
   && echo "ok  bigquery.dataViewer on $MIRANTE_DATASET"
 gcloud projects get-iam-policy "$PROJECT_ID" --flatten='bindings[].members' \
-  --filter="bindings.members:serviceAccount:mirante-" --format='table(bindings.members.split(":").slice(1:).join(""),bindings.role)'
+  --filter="bindings.members:serviceAccount:mirante-" --format='value(bindings.role,bindings.members.split(":").slice(1:).join(""))'
 bq show --format=prettyjson "$PROJECT_ID:$MIRANTE_DATASET" | grep -B1 -A1 "$RUN_SA"
 ```
 
-**Check:** `accounts done`, `ok  bigquery.dataViewer`, five project roles (the
-table below, without `dataViewer`), and the dataset's access list shows
-`mirante-run` as a `READER`. A `RequestsDependencyWarning` from `bq` is
+**Check:** `accounts done`, `ok  bigquery.dataViewer`, five lines with a project
+role and its account (the table below, without `dataViewer`), and the dataset's
+access list shows `mirante-run` as a `READER`. A `RequestsDependencyWarning` from `bq` is
 harmless (Task 10).
 
 | Account | Role | Why |
