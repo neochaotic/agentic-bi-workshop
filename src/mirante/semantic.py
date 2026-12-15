@@ -45,6 +45,8 @@ class Dimension:
     # When set, the dimension only makes sense with these metrics (a return reason
     # exists only on returned lines, so a return rate by reason is always 100%).
     only_with: tuple[str, ...] = ()
+    # A calendar dimension: charts split by it are drawn as a line, oldest first.
+    time: bool = False
     # A DATE partition column that a filter on this dimension also bounds, so
     # BigQuery reads only those partitions: "year" or "month" (YYYY-MM) values.
     prune: str = ""
@@ -163,6 +165,7 @@ class Model:
                 description=d.get("description", ""),
                 synonyms=tuple(d.get("synonyms", ())),
                 only_with=tuple(d.get("only_with", ())),
+                time=bool(d.get("time", False)),
                 **_prune(id_, d.get("prune")),
             )
         mets: dict[str, Metric] = {}
@@ -198,6 +201,11 @@ class Model:
                 raise ModelError(f"model: examples[{i}]: {e}") from None
             model.examples.append((str(ex.get("question") or ""), req))
         return model
+
+    def can_filter(self, id_: str, metrics: list[str]) -> bool:
+        """Whether these metrics can be filtered by this dimension."""
+        d = self.dimensions.get(id_)
+        return d is not None and (not d.only_with or set(metrics) <= set(d.only_with))
 
     def compile(self, r: Request) -> Query:
         """Turns a request into SQL. Errors name the valid choices, so an agent can correct itself."""

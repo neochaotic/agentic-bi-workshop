@@ -30,9 +30,9 @@ examples:
     filters: {customer_region: [South], year: ["2026"]}
 
 dimensions:
-  year: {label: Year, sql: d.year, type: int, prune: {column: n.date_key, by: year}}
-  quarter: {label: Quarter, sql: "FORMAT('%d-Q%d', d.year, d.quarter)"}
-  month: {label: Month, sql: d.year_month, prune: {column: n.date_key, by: month}}
+  year: {label: Year, time: true, sql: d.year, type: int, prune: {column: n.date_key, by: year}}
+  quarter: {label: Quarter, time: true, sql: "FORMAT('%d-Q%d', d.year, d.quarter)"}
+  month: {label: Month, time: true, sql: d.year_month, prune: {column: n.date_key, by: month}}
   channel: {label: Channel, sql: st.channel}
   store: {label: Store, sql: st.store_name}
   region:

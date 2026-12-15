@@ -8,17 +8,27 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .semantic import Model, Request
+from .semantic import MAX_LIMIT, Model, Request, RequestError
 
 ID = re.compile(r"^[a-z][a-z0-9_-]{0,62}$")
+PLACEHOLDER = re.compile(r"\{[^{}]*\}")
+DRILL_LIMIT = 12  # bars that still fit in a card
 
 
 class Filter(BaseModel):
     dimension: str
     label: str = ""
     default: list[str] = Field(default_factory=list)
+
+
+class Step(BaseModel):
+    """One click down: the member that was clicked, and the dimension to split it by."""
+
+    model_config = ConfigDict(extra="forbid")
+    member: str = Field(max_length=300)
+    by: str
 
 
 class Chart(BaseModel):
@@ -31,12 +41,41 @@ class Chart(BaseModel):
     dimensions: list[str] = Field(default_factory=list)
     order_by: str = ""
     limit: int = 0
-    ask: list[str] = Field(default_factory=list, description="suggested questions for the agent")
+    ask: list[str] = Field(
+        default_factory=list,
+        description="suggested questions for the agent; the ones with {member} are about the member clicked",
+    )
+    drill: list[str] = Field(
+        default_factory=list, description="dimensions that can split a clicked member, in the order offered"
+    )
+
+    def drilled(self, steps: list[Step], model: Model) -> tuple[Chart, dict[str, list[str]]]:
+        """This chart after some clicks down, and the members it is now inside of, as filters."""
+        if not steps:
+            return self, {}
+        members: dict[str, list[str]] = {}
+        by = self.dimensions[0] if self.dimensions else ""
+        for s in steps:
+            left = [d for d in self.drill if d != by and d not in members]
+            if s.by not in left:
+                raise RequestError(
+                    f"chart {self.id!r} cannot drill by {s.by!r} here; valid: {', '.join(left) or 'none'}"
+                )
+            members[by], by = [s.member], s.by
+        time = model.dimensions[by].time
+        ranked = self.order_by if self.order_by.removeprefix("-") in self.metrics else f"-{self.metrics[0]}"
+        view = {
+            "type": "table" if self.type == "table" else "line" if time else "bar",
+            "dimensions": [by],
+            "order_by": "" if time else ranked,  # time goes in its own order, and complete
+            "limit": MAX_LIMIT if time else self.limit or DRILL_LIMIT,
+        }
+        return self.model_copy(update=view), members
 
     def request(self, filters: dict[str, list[str]] | None = None, model: Model | None = None) -> Request:
-        """The chart's request. Dashboard filters on dimensions its model lacks are dropped."""
+        """The chart's request. Filters that its model or its metrics cannot use are dropped."""
         if model is not None and filters:
-            filters = {k: v for k, v in filters.items() if k in model.dimensions}
+            filters = {k: v for k, v in filters.items() if model.can_filter(k, self.metrics)}
         return Request(
             model=self.model,
             metrics=self.metrics,
@@ -130,6 +169,28 @@ class Dashboard(BaseModel):
                 m.compile(c.request())
             except ValueError as e:
                 raise ValueError(f"{where}: {e}") from None
+            _check_clicks(where, c, m)
+
+
+def _check_clicks(where: str, c: Chart, m: Model) -> None:
+    """What a click on a member offers: every drill must compile, every question must be fillable."""
+    if c.drill and len(c.dimensions) != 1:
+        raise ValueError(f"{where}: drill needs a chart with exactly one dimension")
+    for i, by in enumerate(c.drill):
+        if by in c.dimensions:
+            raise ValueError(f"{where}, drill: {by!r} is the chart's own dimension")
+        if by in c.drill[:i]:
+            raise ValueError(f"{where}, drill: {by!r} is there twice")
+        try:
+            m.compile(Request(metrics=c.metrics, dimensions=[by]))
+        except ValueError as e:
+            raise ValueError(f"{where}, drill: {e}") from None
+    for q in c.ask:
+        for p in PLACEHOLDER.findall(q):
+            if p != "{member}":
+                raise ValueError(f"{where}, ask: unknown placeholder {p!r}; the only one is {{member}}")
+            if len(c.dimensions) != 1:
+                raise ValueError(f"{where}, ask: {{member}} needs a chart with exactly one dimension")
 
 
 def load_dir(folder: str | Path, models: dict[str, Model]) -> dict[str, Dashboard]:

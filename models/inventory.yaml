@@ -26,9 +26,9 @@ examples:
     filters: {category: [Electronics], state: [PE], year: ["2026"]}
 
 dimensions:
-  year: {label: Year, sql: EXTRACT(YEAR FROM i.week_start), type: int, prune: {column: i.week_start, by: year}}
-  month: {label: Month, sql: "FORMAT_DATE('%Y-%m', i.week_start)", description: Month of the week's Monday., prune: {column: i.week_start, by: month}}
-  week: {label: Week, sql: "CAST(i.week_start AS STRING)", description: Monday of the week.}
+  year: {label: Year, time: true, sql: EXTRACT(YEAR FROM i.week_start), type: int, prune: {column: i.week_start, by: year}}
+  month: {label: Month, time: true, sql: "FORMAT_DATE('%Y-%m', i.week_start)", description: Month of the week's Monday., prune: {column: i.week_start, by: month}}
+  week: {label: Week, time: true, sql: "CAST(i.week_start AS STRING)", description: Monday of the week.}
   store: {label: Store, sql: st.store_name, synonyms: [loja]}
   region: {label: Store region, sql: st.region}
   state: {label: Store state, sql: "IFNULL(st.state, 'Online')"}

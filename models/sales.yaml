@@ -44,9 +44,9 @@ examples:
     filters: {category: [Home], month: ["2025-08", "2026-08"]}
 
 dimensions:
-  year: {label: Year, sql: d.year, type: int, prune: {column: s.date_key, by: year}}
-  quarter: {label: Quarter, sql: "FORMAT('%d-Q%d', d.year, d.quarter)", description: Year and quarter, e.g. 2026-Q3.}
-  month: {label: Month, sql: d.year_month, description: Calendar month as YYYY-MM., prune: {column: s.date_key, by: month}}
+  year: {label: Year, time: true, sql: d.year, type: int, prune: {column: s.date_key, by: year}}
+  quarter: {label: Quarter, time: true, sql: "FORMAT('%d-Q%d', d.year, d.quarter)", description: Year and quarter, e.g. 2026-Q3.}
+  month: {label: Month, time: true, sql: d.year_month, description: Calendar month as YYYY-MM., prune: {column: s.date_key, by: month}}
   season_event: {label: Season event, sql: "IFNULL(d.season_event, 'Regular day')", synonyms: [data comemorativa]}
   channel: {label: Channel, sql: st.channel, description: Store, Website or App., synonyms: [canal]}
   store: {label: Store, sql: st.store_name, synonyms: [loja]}

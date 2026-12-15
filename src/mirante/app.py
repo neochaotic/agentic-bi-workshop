@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .agent import Agents, Answer
 from .catalog import Catalog, QueryResult
+from .dashboard import Step
 from .designer import DraftError, Drafts
 from .knowledge import Knowledge, Term
 from .mcp_server import build_mcp
@@ -27,8 +28,17 @@ log = logging.getLogger("mirante")
 
 
 class ChartBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")  # the browser sends filter values, never SQL
+    model_config = ConfigDict(extra="forbid")  # the browser sends ids and values, never SQL
     filters: dict[str, list[str]] = Field(default_factory=dict)
+    drill: list[Step] = Field(default_factory=list, description="the clicks down, from the chart in the YAML")
+
+
+class ChartResult(QueryResult):
+    """A chart's rows and how to read them: after a drill, a bar chart may come back as a line."""
+
+    type: str
+    ignored: list[str]  # page filters this chart cannot use, so the screen says so
+    cut: bool  # there may be more rows than the chart's limit
 
 
 class AskBody(BaseModel):
@@ -40,6 +50,8 @@ class AskBody(BaseModel):
     dashboard: str = ""
     chart: str | None = None
     filters: dict[str, list[str]] = Field(default_factory=dict)
+    drill: list[Step] = Field(default_factory=list)
+    member: str = Field(default="", max_length=300)  # the bar, point or row the question is about
 
 
 CSRF_HEADER = "X-Mirante"
@@ -144,7 +156,7 @@ def create_app(
         return dashboard(id_)
 
     @app.post("/api/dashboards/{id_}/charts/{chart_id}")
-    async def query_chart(id_: str, chart_id: str, body: ChartBody) -> QueryResult:
+    async def query_chart(id_: str, chart_id: str, body: ChartBody) -> ChartResult:
         c = dashboard(id_).chart(chart_id)
         if c is None:
             raise HTTPException(404, "no such chart")
@@ -153,7 +165,16 @@ def create_app(
                 k for k in body.filters if not any(k in m.dimensions for m in catalog.models.values())
             ]:
                 raise RequestError(f"unknown filter dimension(s): {', '.join(unknown)}")
-            return await catalog.query(c.request(body.filters, catalog.model(c.model)))
+            m = catalog.model(c.model)
+            view, members = c.drilled(body.drill, m)
+            req = view.request(body.filters | members, m)
+            res = await catalog.query(req)
+            return ChartResult(
+                **res.model_dump(),
+                type=view.type,
+                ignored=[k for k, v in body.filters.items() if v and k not in req.filters],
+                cut=0 < req.limit <= len(res.rows),
+            )
         except RequestError:
             raise
         except Exception as e:  # noqa: BLE001 - the warehouse failed
@@ -187,10 +208,11 @@ def create_app(
                 else "MIRANTE_AGENT_MODEL and a Gemini API key (GEMINI_API_KEY) or Vertex AI (GOOGLE_GENAI_USE_VERTEXAI=true)"
             )
             raise HTTPException(503, f"this agent is off: set {hint}, then restart")
+        context = screen_context(catalog, body)  # a drill that is not in the YAML stops here
         start = time.monotonic()
         try:
             answer = await agents.ask(  # type: ignore[union-attr]
-                body.question, screen_context(catalog, body), f"{body.engine}-{body.session_id}", body.engine
+                body.question, context, f"{body.engine}-{body.session_id}", body.engine
             )
         except Exception as e:  # noqa: BLE001 - report any model failure to the screen
             log.warning("⚠️ question failed after %.1f s: %s", time.monotonic() - start, str(e)[:300])
@@ -231,16 +253,28 @@ def who_answered(engine: str, answer: Answer) -> str:
 
 
 def screen_context(catalog: Catalog, b: AskBody) -> str:
-    """Tells the model what the person is looking at. Written from ids, so the
-    browser cannot slip text into the prompt."""
+    """Tells the model what the person is looking at. Written here from checked
+    ids, so the browser cannot slip text into the prompt. Members and filter values
+    come from the data: they go quoted and cut short."""
     d = catalog.dashboards.get(b.dashboard)
     if d is None:
         return ""
     parts = [f"dashboard {d.title}"]
+    applies = None
     if b.chart and (c := d.chart(b.chart)):
-        parts.append(f"chart {c.title} (metrics {', '.join(c.metrics)}; by {', '.join(c.dimensions)})")
+        m = catalog.model(c.model)
+        view, members = c.drilled(b.drill, m)
+        parts.append(f"chart {c.title} (metrics {', '.join(view.metrics)}; by {', '.join(view.dimensions)})")
+        parts += [f"inside {k} = {_quoted(v[0])}" for k, v in members.items()]
+        if b.member and view.dimensions:
+            parts.append(f"clicked {view.dimensions[0]} = {_quoted(b.member)}")
+        applies = view.request(b.filters, m).filters
     for k in sorted(b.filters):
         if any(k in m.dimensions for m in catalog.models.values()) and b.filters[k]:
-            values = [str(v)[:80] for v in b.filters[k][:20]]  # bounded: values come from the browser
-            parts.append(f"filter {k} = {json.dumps(values, ensure_ascii=False)}")
+            note = "" if applies is None or k in applies else " (not applied to this chart)"
+            parts.append(f"filter {k} = [{', '.join(_quoted(v) for v in b.filters[k][:20])}]{note}")
     return "; ".join(parts)
+
+
+def _quoted(value: str) -> str:
+    return json.dumps(value[:80], ensure_ascii=False)

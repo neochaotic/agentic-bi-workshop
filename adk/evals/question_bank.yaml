@@ -112,4 +112,8 @@
   context: {dashboard: sales, chart: revenue_by_channel, filters: {year: ["2026"]}}
   then: ["And in 2025?"]
   expect: Understands "this" is net revenue by channel in 2026 (from the chart it was asked on), explains the gap between channels, then keeps the chart for 2025.
+- kind: screen_context
+  question: What happened here?
+  context: {dashboard: sales, chart: margin_by_category, filters: {year: ["2026"]}, drill: [{member: Home, by: month}], member: "2026-08"}
+  expect: Understands "here" is the Home margin in August 2026 (a click inside a drill-down) and explains it with the Home Mega Sale, sold below cost.
 

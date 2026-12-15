@@ -55,7 +55,7 @@ flowchart LR
 | Piece | Where | What it does |
 |---|---|---|
 | Semantic layer | `models/*.yaml`, `src/mirante/semantic.py` | Each metric and dimension is a name with its SQL. A request names metrics and dimensions, never SQL; it compiles to one parameterized query with a byte cap. Errors list the valid names, so an agent can correct itself. |
-| Dashboards | `dashboards/*.yaml`, `src/mirante/dashboard.py` | A dashboard is a list of charts; each chart only names metrics and dimensions. Every chart is compiled against its model when the app starts. |
+| Dashboards | `dashboards/*.yaml`, `src/mirante/dashboard.py` | A dashboard is a list of charts; each chart only names metrics and dimensions. `drill` lists the dimensions a click on a bar, a point or a row can split it by, and `ask` the ready questions for the agent (`{member}` is what was clicked). The browser sends only the clicks (member and dimension id); the server checks them against the YAML, compiles the query and writes the context the agent gets. Every chart and every drill is compiled against its model when the app starts. |
 | Profiles and lineage | `mirante dw profile`, Data Lineage API | Data profile scans measure every column of the facts (nulls, distinct values, ranges, top values) and publish it on the table's page. Lineage records which tables built each fact. Both optional. |
 | `analyst` | `src/mirante/agent.py`, `prompt.md` | The chat's agent. Official numbers come only from `query_metrics`. Calls `explorer` and `designer` as tools. |
 | `explorer` | `src/mirante/agent.py`, `explorer.md` | Asks the BigQuery data agent through ADK's `DataAgentToolset`. A callback pins it to our data agent. Its answers are marked **exploratory**. |
