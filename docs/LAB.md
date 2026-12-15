@@ -1066,6 +1066,23 @@ Platform** (the new home of Vertex AI), which keeps the sessions for you. The
 agents' code stays the same; the deploy, the connection to the screen and the
 permissions change.
 
+> 🔹 **Optional: see your agent in Google's agent platform.** This publishes a
+> copy of the `analyst` to Agent Runtime. The app does not use it: it is there
+> to look at. ⏱ ⚙️ Commands: 4 to 6 min, so start it and go on with something else.
+>
+> ```bash
+> source ~/mirante.env
+> cd ~/agentic-bi-workshop
+> scripts/agent_runtime.sh deploy
+> ```
+>
+> **Check:** it says `Deployed to Agent Platform` and shows a link. If it says
+> `Deploy failed`, paste the block again: it updates the copy instead of making another.
+> Open it, ask `What does net revenue mean, and who owns it?` in the playground,
+> then look at the trace of the answer: the Gemini calls, the `explain_term`
+> tool and, inside it, the read of Knowledge Catalog. A question with numbers
+> shows the BigQuery jobs instead. Traces take a minute or two to appear.
+
 ---
 
 ## Part 8. Clean up
@@ -1073,6 +1090,15 @@ permissions change.
 ### Task 20. Delete everything the lab created
 
 ⏱ Task: 4 min · ⚙️ Commands: 1:40
+
+🔹 **Optional, only if you published the copy to Agent Runtime** (Task 19):
+delete it first, while its service account still exists.
+
+```bash
+source ~/mirante.env
+cd ~/agentic-bi-workshop
+scripts/agent_runtime.sh delete
+```
 
 ▶ **Run**
 
