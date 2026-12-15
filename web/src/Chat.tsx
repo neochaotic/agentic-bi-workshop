@@ -44,6 +44,7 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
   const list = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const fresh = useRef<string>(null); // a draft that just arrived: it opens as a tab by itself
   useImperativeHandle(ref, () => ({
     ask: (question, about) => {
       void ask(question, about);
@@ -59,6 +60,15 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
     if (!box || !last || messages.length === 0) return;
     box.scrollTop = last.querySelector(".draft-link") ? box.scrollHeight : last.offsetTop - box.offsetTop - 16;
   }, [messages, busy, steps.length]);
+
+  // A new draft opens as a tab, from its button, so the person sees where it went; the button stays to go back to it.
+  useEffect(() => {
+    const id = fresh.current;
+    const button = list.current?.lastElementChild?.querySelector<HTMLElement>(".draft-link");
+    if (!id || !button) return;
+    fresh.current = null;
+    onOpenDashboard(id, button);
+  }, [messages, onOpenDashboard]);
 
   async function ask(question: string, about: Topic = { chart, drill, member }) {
     if (!question.trim() || busy) return;
@@ -76,6 +86,7 @@ export function Chat({ ref, busy, onBusy, info, questions, model, dashboard, fil
         setSteps([...seen]);
       }, asked.signal);
       const seconds = Math.round((Date.now() - start) / 1000);
+      fresh.current = answer.drafts?.[0] ?? null;
       setMessages((ms) => [...ms, { role: "model", text: answer.text || "The agent wrote no answer. Ask again.", answer, steps: seen, seconds }]);
     } catch (e) {
       setMessages((ms) => [...ms, { role: "model", text: asked.signal.aborted ? "Stopped." : (e as Error).message, error: !asked.signal.aborted, steps: seen }]);

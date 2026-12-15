@@ -962,9 +962,9 @@ The clock keeps running while it works, and one step can take more than a minute
 When the model does not answer, the app tries again by itself. **Stop** ends the
 wait.
 
-**Check:** the chat shows the designer's steps, and then the answer has a
-button **Open the draft**. Click it: the dashboard opens as a new tab marked
-**Draft**, with its own pages. The designer chooses the title and the charts, so
+**Check:** the chat shows the designer's steps, and when it finishes the
+dashboard opens by itself as a new tab marked **Draft**, with its own pages. The
+answer keeps a button **Open the draft** to come back to it. The designer chooses the title and the charts, so
 they change from run to run.
 
 Review it like a person who signs it:
