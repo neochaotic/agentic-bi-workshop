@@ -1,164 +1,349 @@
 # Business glossary. `mirante dw glossary` creates it in Knowledge Catalog and
 # links each term to the columns that hold it; the data agent receives it too.
+#
+# Each term has:
+#   description  one or two sentences: what it means (shown in lists and to agents)
+#   synonyms     other words people use for it (shown in the overview, sent to the data agent)
+#   semantic     the metrics or dimensions of models/*.yaml that compute it (model.id):
+#                the overview shows their official SQL, so the glossary explains the
+#                rule and the semantic layer runs it, from one source
+#   values       the values a dimension can take
+#   notes        how to read it, and the mistakes to avoid
+#   example      a question and the semantic-layer request that answers it; the
+#                overview shows the SQL the semantic layer compiles for it
+#                (no spoilers: students look for the stories of 2026 in Task 15)
+#   links        the columns that hold it (term -> column links in Knowledge Catalog)
+#   related      other terms (related-term links)
 glossary:
   id: retail-workshop
   display_name: Retail workshop glossary
   description: Business terms of the Maré retail workshop.
+  overview: >-
+    The shared vocabulary of Maré, a fictional omnichannel retailer (48 stores, a website
+    and an app). Each term says what a word means, which columns hold it and, for
+    measures, the official formula. The glossary explains the rules; the semantic layer
+    (models/*.yaml in the workshop repository) runs them, and the BigQuery data agent
+    reads both. Terms are grouped by business domain.
 
+# owner: the team that answers for the terms of a domain (Contacts in the catalog).
+# These teams are fictional.
 categories:
-  sales: Sales
-  margin: Margin and pricing
-  customer: Customer
-  operations: Operations
+  sales:
+    display_name: Sales
+    owner: Comercial Maré
+    overview: What was sold, for how much, and what came back. Measures are computed per order line of fct_sales.
+  margin:
+    display_name: Margin and pricing
+    owner: Pricing Maré
+    overview: Discounts, promotions and the margin left after the cost of goods.
+  customer:
+    display_name: Customer
+    owner: CX Maré
+    overview: Who buys, where they live, how loyal they are and how satisfied they are (NPS).
+  operations:
+    display_name: Operations
+    owner: Operações Maré
+    overview: Stores, channels and stock of the best sellers.
 
 terms:
   net-revenue:
     display_name: Net revenue
     category: sales
-    description: Amount charged to customers after discounts and before returns. SUM(fct_sales.net_amount).
-    synonyms: [revenue, sales, faturamento, receita]
+    kind: metric
+    description: Amount charged to customers after discounts and before returns.
+    synonyms: [revenue, sales, faturamento, receita, receita líquida]
+    semantic: [sales.net_revenue]
+    notes: The headline sales number. Refunds are not subtracted; for money kept after returns, subtract Refund.
+    example:
+      question: Net revenue by channel in 2026
+      model: sales
+      metrics: [net_revenue]
+      dimensions: [channel]
+      filters: {year: ["2026"]}
+      order_by: -net_revenue
     links: [fct_sales.net_amount]
     related: [gross-sales, gross-margin, average-ticket]
   gross-margin:
     display_name: Gross margin
     category: margin
-    description: Net revenue minus cost of goods sold. Gross margin % is gross margin divided by net revenue.
-    synonyms: [margin, margem, lucro bruto]
+    kind: metric
+    description: Net revenue minus the cost of the goods sold. Gross margin % is gross margin divided by net revenue.
+    synonyms: [margin, margem, margem bruta, lucro bruto]
+    semantic: [sales.gross_margin, sales.gross_margin_pct]
+    notes: Read it together with net revenue; one can rise while the other falls.
+    example:
+      question: Gross margin % by category in 2025
+      model: sales
+      metrics: [gross_margin_pct, net_revenue]
+      dimensions: [category]
+      filters: {year: ["2025"]}
+      order_by: -gross_margin_pct
     links: [fct_sales.cost_amount, fct_sales.net_amount]
     related: [net-revenue, discount-rate]
   discount-rate:
     display_name: Discount rate
     category: margin
-    description: Discounts given divided by gross amount (list price times units).
-    synonyms: [desconto, markdown]
+    kind: metric
+    description: Discounts given divided by gross sales (list price times units).
+    synonyms: [desconto, taxa de desconto, markdown]
+    semantic: [sales.discount_rate, sales.discount_amount]
+    notes: Weighted by money, not by line. A 25% promotion used on half of the lines gives a discount rate near 12.5%.
+    example:
+      question: Discount rate by month in 2025
+      model: sales
+      metrics: [discount_rate]
+      dimensions: [month]
+      filters: {year: ["2025"]}
     links: [fct_sales.discount_amount, dim_promotion.discount_pct]
     related: [promotion, gross-margin]
   average-ticket:
     display_name: Average ticket
     category: sales
-    description: Net revenue divided by the number of distinct orders. Also called average order value.
+    kind: metric
+    description: Net revenue divided by the number of distinct orders.
     synonyms: [ticket médio, AOV, average order value]
-    links: [fct_sales.order_id]
+    semantic: [sales.average_ticket]
+    notes: Count orders with COUNT(DISTINCT order_id), never lines; an order has one or more lines.
+    example:
+      question: Average ticket by channel in 2026
+      model: sales
+      metrics: [average_ticket, orders]
+      dimensions: [channel]
+      filters: {year: ["2026"]}
+      order_by: -average_ticket
+    links: [fct_sales.net_amount, fct_sales.order_id]
     related: [net-revenue, units-per-order]
   units-per-order:
     display_name: Units per order
     category: sales
-    description: Units sold divided by distinct orders.
-    links: [fct_sales.quantity]
+    kind: metric
+    description: Units sold divided by the number of distinct orders. Measures basket size.
+    synonyms: [itens por pedido, peças por atendimento, basket size, UPT]
+    semantic: [sales.units_per_order]
+    example:
+      question: Units per order by loyalty tier in 2026
+      model: sales
+      metrics: [units_per_order]
+      dimensions: [loyalty_tier]
+      filters: {year: ["2026"]}
+    links: [fct_sales.quantity, fct_sales.order_id]
+    related: [average-ticket]
   return-rate:
     display_name: Return rate
     category: sales
-    description: Units returned divided by units sold. Fashion bought online is returned the most.
+    kind: metric
+    description: Units returned divided by units sold.
     synonyms: [devolução, taxa de devolução]
-    links: [fct_sales.returned_quantity]
+    semantic: [sales.return_rate, sales.returned_units]
+    notes: Returns come 2 to 22 days after the sale, so the last three weeks of data still have few returns; leave them out when comparing periods.
+    example:
+      question: Return rate and returned units by month in 2025
+      model: sales
+      metrics: [return_rate, returned_units]
+      dimensions: [month]
+      filters: {year: ["2025"]}
+    links: [fct_sales.returned_quantity, fct_sales.quantity]
     related: [refund, return-reason]
   omnichannel:
     display_name: Channel
     category: sales
+    kind: dimension
     description: Where the sale happened. Store is a physical store; Website and App are online.
-    synonyms: [canal, online, loja física]
+    synonyms: [canal, canal de venda, online, loja física]
+    semantic: [sales.channel]
+    values: [Store, Website, App]
     links: [dim_store.channel]
-    related: [store-region]
+    related: [store-region, physical-store]
   stockout:
     display_name: Stockout
     category: operations
-    description: A product out of stock in a store. Stockout rate = stockout days / (7 x product-weeks tracked).
-    synonyms: [ruptura, falta de estoque, out of stock]
+    kind: metric
+    description: A product out of stock in a store. Stockout rate is stockout days divided by the days tracked (7 per product-week).
+    synonyms: [ruptura, taxa de ruptura, falta de estoque, out of stock]
+    semantic: [inventory.stockout_rate, inventory.stockout_days]
+    notes: Only the top sellers of the physical stores are tracked; there is no stock data for online channels.
+    example:
+      question: Stockout rate by month in 2025
+      model: inventory
+      metrics: [stockout_rate]
+      dimensions: [month]
+      filters: {year: ["2025"]}
     links: [fct_inventory_weekly.stockout_days]
     related: [top-seller]
   nps:
     display_name: Net Promoter Score (NPS)
     category: customer
+    kind: metric
     description: Percent of promoters (score 9-10) minus percent of detractors (score 0-6), from -100 to 100.
-    synonyms: [satisfação, recomendação]
+    synonyms: [satisfação, recomendação, NPS]
+    semantic: [nps.nps, nps.responses]
+    notes: Always show the number of responses with it; an NPS from a few dozen answers moves a lot by chance.
+    example:
+      question: NPS by quarter in 2025
+      model: nps
+      metrics: [nps, responses]
+      dimensions: [quarter]
+      filters: {year: ["2025"]}
     links: [fct_nps.score]
     related: [detractor, nps-topic, customer-region]
   loyalty-tier:
     display_name: Loyalty tier
     category: customer
+    kind: dimension
     description: Level of the loyalty program, from Basic to Platinum.
-    synonyms: [fidelidade, programa de fidelidade]
+    synonyms: [fidelidade, programa de fidelidade, nível do cliente]
+    semantic: [sales.loyalty_tier, nps.loyalty_tier]
+    values: [Basic, Silver, Gold, Platinum]
+    notes: Store purchases without a loyalty card show as Anonymous in the semantic layer.
     links: [dim_customer.loyalty_tier]
+    related: [anonymous-purchase]
   season-event:
     display_name: Season event
     category: sales
-    description: Retail calendar events that change demand (Black Friday, Christmas, Mother's Day, Back to School).
-    synonyms: [sazonalidade, data comemorativa]
+    kind: dimension
+    description: Retail calendar events that change demand.
+    synonyms: [sazonalidade, data comemorativa, evento sazonal]
+    semantic: [sales.season_event]
+    values: [Black Friday, Christmas, Mother's Day, Back to School, Regular day]
+    notes: Days without an event are null in dim_date and show as Regular day in the semantic layer.
     links: [dim_date.season_event]
     related: [promotion]
   gross-sales:
     display_name: Gross sales
     category: sales
-    description: Units times list price, before discounts. SUM(fct_sales.gross_amount).
-    synonyms: [venda bruta, gross amount]
+    kind: metric
+    description: Units times list price, before discounts.
+    synonyms: [venda bruta, receita bruta, gross amount]
+    semantic: [sales.gross_amount]
     links: [fct_sales.gross_amount]
     related: [net-revenue, discount-rate]
   refund:
     display_name: Refund
     category: sales
-    description: Money given back for returned units, recorded on the order line it refers to. SUM(fct_sales.refund_amount).
+    kind: metric
+    description: Money given back for returned units, recorded on the order line it refers to.
     synonyms: [reembolso, estorno]
+    semantic: [sales.refunds]
+    notes: A refund belongs to the date of the original sale, not to the date of the return.
     links: [fct_sales.refund_amount]
     related: [return-rate, return-reason]
   return-reason:
     display_name: Return reason
     category: sales
-    description: Why a line was returned (Wrong size, Defective, Changed mind). Only returned lines have one, so compare reasons by returned units, never by return rate.
+    kind: dimension
+    description: Why a line was returned.
     synonyms: [motivo da devolução]
+    semantic: [sales.return_reason]
+    values: [Wrong size, Defective, Changed mind]
+    notes: Only returned lines have a reason, so compare reasons by returned units, never by return rate.
+    example:
+      question: Returned units and refunds by return reason in 2025
+      model: sales
+      metrics: [returned_units, refunds]
+      dimensions: [return_reason]
+      filters: {year: ["2025"]}
+      order_by: -returned_units
     links: [fct_sales.return_reason]
-    related: [return-rate]
+    related: [return-rate, refund]
   anonymous-purchase:
     display_name: Anonymous purchase
     category: customer
+    kind: dimension
     description: A store purchase without a loyalty customer (customer_id is null). Online orders always have a customer.
-    synonyms: [compra anônima, sem cadastro]
+    synonyms: [compra anônima, sem cadastro, cliente não identificado]
+    semantic: [sales.loyalty_tier]
+    notes: Joins from fct_sales to dim_customer must be LEFT JOINs, or anonymous purchases disappear from the totals.
     links: [fct_sales.customer_id]
     related: [loyalty-tier]
   promotion:
     display_name: Promotion
     category: margin
-    description: A campaign with dates, a discount and a target category (null means every category), like the Home Mega Sale of August 2026.
+    kind: dimension
+    description: A campaign with dates, a discount and a target category (null means every category).
     synonyms: [promoção, campanha, liquidação]
+    semantic: [sales.promotion]
+    notes: A line can use at most one promotion; lines without one show as No promotion.
+    example:
+      question: Net revenue and discount rate by promotion in 2025
+      model: sales
+      metrics: [net_revenue, discount_rate]
+      dimensions: [promotion]
+      filters: {year: ["2025"]}
+      order_by: -net_revenue
     links: [dim_promotion.promotion_name]
     related: [discount-rate, season-event]
   store-region:
     display_name: Store region
     category: operations
-    description: Region where a physical store is (Online for the website and app). Not where the customer lives; for deliveries use customer region.
+    kind: dimension
+    description: Region where a physical store is (Online for the website and app).
     synonyms: [região da loja]
+    semantic: [sales.region, inventory.region, nps.region]
+    values: [Southeast, South, Northeast, Center-West, North, Online]
+    notes: Not where the customer lives; for deliveries and online orders use Customer region.
     links: [dim_store.region]
     related: [customer-region, omnichannel]
   customer-region:
     display_name: Customer region
     category: customer
-    description: Region where the customer lives, which is where online orders are delivered. Use it for delivery questions.
+    kind: dimension
+    description: Region where the customer lives, which is where online orders are delivered.
     synonyms: [região do cliente, região de entrega]
+    semantic: [sales.customer_region, nps.customer_region]
+    values: [Southeast, South, Northeast, Center-West, North]
+    notes: Use it for delivery questions. Anonymous store purchases have no customer region.
+    example:
+      question: Customers and net revenue by customer region in 2025
+      model: sales
+      metrics: [customers, net_revenue]
+      dimensions: [customer_region]
+      filters: {year: ["2025"]}
+      order_by: -net_revenue
     links: [dim_customer.region]
     related: [store-region, nps]
   detractor:
     display_name: Detractor and promoter
     category: customer
+    kind: metric
     description: In NPS, a detractor answers 0 to 6, a passive 7 or 8, a promoter 9 or 10.
-    synonyms: [detrator, promotor, neutro]
+    synonyms: [detrator, promotor, neutro, passivo]
+    semantic: [nps.detractor_share]
+    example:
+      question: Detractor share by channel in 2025
+      model: nps
+      metrics: [detractor_share, responses]
+      dimensions: [channel]
+      filters: {year: ["2025"]}
+      order_by: -detractor_share
+    links: [fct_nps.score]
     related: [nps, nps-topic]
   nps-topic:
     display_name: NPS topic
     category: customer
-    description: Main topic of the survey comment (Delivery, Returns, Price, Product availability and others). Explains why a score is low.
+    kind: dimension
+    description: Main topic of the survey comment. Explains why a score is low.
     synonyms: [motivo, tema do comentário]
+    semantic: [nps.topic]
+    values: [Delivery, Returns, Price, Product availability, Product quality, Store service, Website and app]
     links: [fct_nps.main_topic]
     related: [nps, detractor]
   top-seller:
     display_name: Top seller
     category: operations
+    kind: dimension
     description: One of the 35 best-selling products of each category. Only top sellers are tracked in the weekly inventory.
     synonyms: [mais vendido, curva A]
+    semantic: [inventory.units_sold_tracked]
     links: [dim_product.is_top_seller]
     related: [stockout]
   physical-store:
     display_name: Physical store
     category: operations
+    kind: dimension
     description: A store on the street or in a mall, store_id 100 or more. The website (1) and the app (2) are online channels.
     synonyms: [loja física, PDV, ponto de venda]
+    semantic: [sales.store]
+    values: [Street, Mall]
+    notes: Filter physical stores with channel = Store (or store_id >= 100).
     links: [dim_store.store_format]
     related: [omnichannel, store-region]

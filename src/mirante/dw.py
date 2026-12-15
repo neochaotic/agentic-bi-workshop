@@ -17,10 +17,12 @@ idempotent: run it again and you get the same warehouse.
 
 from __future__ import annotations
 
+import html
 import os
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from string import Template
 
@@ -147,6 +149,13 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9-]+", "-", text.lower()).strip("-")[:63]
 
 
+def full_description(t: dict) -> str:
+    """A term's meaning, values and caveats in one text. The catalog shows it in lists
+    and the data agent reads only this, so nothing it needs may live elsewhere."""
+    values = f"Values: {', '.join(t['values'])}." if t.get("values") else ""
+    return " ".join(x for x in (t["description"], values, t.get("notes", "")) if x)
+
+
 def create_glossary(s: Settings) -> None:
     from google.api_core.exceptions import AlreadyExists, InvalidArgument
     from google.cloud import dataplex_v1 as dp
@@ -167,12 +176,12 @@ def create_glossary(s: Settings) -> None:
     except AlreadyExists:
         log(f"  glossary {g['id']} exists")
 
-    for cid, title in spec["categories"].items():
+    for cid, c in spec["categories"].items():
         try:
             client.create_glossary_category(
                 parent=gname,
                 category_id=cid,
-                category=dp.GlossaryCategory(display_name=title, parent=gname),
+                category=dp.GlossaryCategory(display_name=c["display_name"], parent=gname),
             )
         except AlreadyExists:
             pass
@@ -181,13 +190,15 @@ def create_glossary(s: Settings) -> None:
                 raise
 
     for tid, t in spec["terms"].items():
-        description = t["description"]
+        description = full_description(t)
         if t.get("synonyms"):
             description += f" Also called: {', '.join(t['synonyms'])}."
         term = dp.GlossaryTerm(
             display_name=t["display_name"],
             description=description,
             parent=f"{gname}/categories/{t['category']}",
+            # labels show as tags on the term's page and can be searched
+            labels={"domain": t["category"], "kind": t.get("kind", "term")},
         )
         try:
             try:
@@ -199,10 +210,11 @@ def create_glossary(s: Settings) -> None:
         except AlreadyExists:
             term.name = f"{gname}/terms/{tid}"
             client.update_glossary_term(
-                term=term, update_mask={"paths": ["display_name", "description", "parent"]}
+                term=term, update_mask={"paths": ["display_name", "description", "parent", "labels"]}
             )
     log(f"  {len(spec['terms'])} terms in {len(spec['categories'])} categories")
     _link_terms(s, number, gname, spec["terms"])
+    write_overviews(s, number, gname, spec)
 
 
 def _link_terms(s: Settings, number: str, gname: str, terms: dict) -> None:
@@ -257,6 +269,239 @@ def _link_terms(s: Settings, number: str, gname: str, terms: dict) -> None:
             except AlreadyExists:
                 pass
     log(f"  linked related terms ({related} new links)")
+
+
+# --- overviews ------------------------------------------------------------------
+# The "overview" aspect is the rich text people read on a term's or a table's page
+# in Knowledge Catalog. It is generated here from the same YAML the semantic layer
+# and the data agent use, so the catalog never drifts from the numbers.
+
+OVERVIEW_KEY = "dataplex-types.global.overview"
+CONTACTS_KEY = "dataplex-types.global.contacts"
+
+# The same formulas again as fields, for programs: search and agents can read the metric
+# id, the SQL and the unit without parsing the overview's text.
+RULE_TYPE_ID = "calculation-rule"
+
+
+def _rule_type(dp):
+    """The aspect type behind RULE_TYPE_ID: a list of (metric, formula, unit, model)."""
+    field, note = dp.AspectType.MetadataTemplate, dp.AspectType.MetadataTemplate.Annotations
+    columns = [
+        ("metric", "Metric", "Id of the metric in the semantic layer (model.metric)"),
+        ("formula", "Formula", "Official SQL expression"),
+        ("unit", "Unit", "currency, percent or number"),
+        ("source", "Source", "File that defines it"),
+    ]
+    metric = field(
+        name="metric",
+        type_="record",
+        record_fields=[
+            field(index=i, name=n, type_="string", annotations=note(display_name=d, description=h))
+            for i, (n, d, h) in enumerate(columns, 1)
+        ],
+    )
+    return dp.AspectType(
+        display_name="Calculation rule",
+        description="How the semantic layer computes a business metric.",
+        labels={"purpose": "workshop"},
+        metadata_template=field(
+            name="calculation_rule",
+            type_="record",
+            record_fields=[
+                field(
+                    index=1,
+                    name="metrics",
+                    type_="array",
+                    array_items=metric,
+                    annotations=note(display_name="Metrics"),
+                )
+            ],
+        ),
+    )
+
+
+def calculation_rule(t: dict, models: dict) -> list[dict]:
+    """The metrics a term stands for, as the fields of the calculation rule aspect."""
+    out = []
+    for ref in t.get("semantic", []):
+        model_id, item = ref.split(".")
+        met = models[model_id].metrics.get(item)
+        if met:
+            source = f"models/{model_id}.yaml"
+            out.append({"metric": ref, "formula": met.sql.strip(), "unit": met.format, "source": source})
+    return out
+
+
+def _models(dataset: str) -> dict:
+    from .catalog import load_models
+
+    return load_models(ROOT / "models", dataset)
+
+
+def _h(text: object) -> str:
+    return html.escape(str(text), quote=False)
+
+
+def _ul(items: list[str]) -> str:
+    return "<ul>" + "".join(f"<li>{i}</li>" for i in items) + "</ul>"
+
+
+def _code(sql: str) -> str:
+    return f"<pre><code>{_h(sql.strip())}</code></pre>"
+
+
+def term_overview(tid: str, spec: dict, models: dict) -> str:
+    """The overview of one glossary term, in HTML."""
+    from .semantic import Request
+
+    terms = spec["terms"]
+    t = terms[tid]
+    kind = t.get("kind", "")
+    parts = [f"<p>{_h(t['description'])}</p>"]
+    if t.get("synonyms"):
+        parts.append(f"<p><b>Also called:</b> {_h(', '.join(t['synonyms']))}</p>")
+    if t.get("values"):
+        parts.append(f"<p><b>Values:</b> {_h(', '.join(t['values']))}</p>")
+
+    rules = []
+    for ref in t.get("semantic", []):
+        model_id, item = ref.split(".")
+        m = models[model_id]
+        if item in m.metrics:
+            met = m.metrics[item]
+            rules.append(
+                f"<p><b>{_h(met.label)}</b> (metric <code>{_h(ref)}</code>, {_h(met.format)})</p>"
+                + _code(met.sql)
+            )
+        else:
+            dim = m.dimensions[item]
+            rules.append(f"<p><b>{_h(dim.label)}</b> (dimension <code>{_h(ref)}</code>)</p>" + _code(dim.sql))
+    if rules:
+        title = "Official formula" if kind == "metric" else "How the semantic layer reads it"
+        parts.append(
+            f"<h3>{title}</h3><p>From the semantic layer (<code>models/*.yaml</code>): dashboards, "
+            "agents and verified queries all compute it this way.</p>" + "".join(rules)
+        )
+
+    if t.get("notes"):
+        parts.append(f"<h3>How to read it</h3><p>{_h(t['notes'])}</p>")
+
+    ex = t.get("example")
+    if ex:
+        req = Request(**{k: v for k, v in ex.items() if k != "question"})
+        m = models[req.model]
+        q = m.compile(req)
+        parts.append(
+            f"<h3>Example</h3><p><i>{_h(ex['question'])}</i>. The SQL the semantic layer writes for it:</p>"
+            + _code(inline_params(q.sql, q.params))
+        )
+
+    if t.get("links"):
+        parts.append("<h3>Where it lives</h3>" + _ul([f"<code>{_h(c)}</code>" for c in t["links"]]))
+    if t.get("related"):
+        parts.append("<h3>See also</h3>" + _ul([_h(terms[r]["display_name"]) for r in t["related"]]))
+    return "".join(parts)
+
+
+def table_overview(name: str, sch: dict, spec: dict, models: dict) -> str:
+    """The overview of one warehouse table, in HTML: what a row is, how it joins,
+    which business terms and semantic models use it."""
+    t = sch["tables"][name]
+    kind = "Dimension" if name.startswith("dim_") else "Fact"
+    parts = [f"<p><b>{kind} table.</b> {_h(t['description'].strip())}</p>"]
+    joins = []
+    for r in sch.get("relationships", []):
+        a, b = r["from"], r["to"]
+        if name in (a.split(".")[0], b.split(".")[0]):
+            how = "LEFT JOIN" if r.get("join") == "left" else "JOIN"
+            note = f" ({_h(r['note'])})" if r.get("note") else ""
+            joins.append(f"<code>{_h(a)} = {_h(b)}</code>, {how}{note}")
+    if joins:
+        parts.append("<h3>How it joins</h3>" + _ul(joins))
+    terms = sorted(
+        {
+            tt["display_name"]
+            for tt in spec["terms"].values()
+            for link in tt.get("links", [])
+            if link.split(".")[0] == name
+        }
+    )
+    if terms:
+        parts.append("<h3>Business terms</h3>" + _ul([_h(x) for x in terms]))
+    used = sorted(m.name for m in models.values() if re.search(rf"\.{name}`", m.source))
+    if used:
+        parts.append(
+            "<h3>Semantic models that read it</h3>" + _ul([f"<code>models/{_h(u)}.yaml</code>" for u in used])
+        )
+    return "".join(parts)
+
+
+def _set_aspects(catalog, entry: str, aspects: dict[str, dict]) -> None:
+    from google.cloud import dataplex_v1 as dp
+
+    catalog.update_entry(
+        request=dp.UpdateEntryRequest(
+            entry=dp.Entry(name=entry, aspects={k: dp.Aspect(data=v) for k, v in aspects.items()}),
+            update_mask={"paths": ["aspects"]},
+            aspect_keys=list(aspects),
+        )
+    )
+
+
+def write_overviews(s: Settings, number: str, gname: str, spec: dict) -> None:
+    """Overviews on the glossary, its categories, its terms and the warehouse tables,
+    the owner of each term and the calculation rule of the metrics."""
+    from google.api_core.exceptions import AlreadyExists, NotFound
+    from google.cloud import dataplex_v1 as dp
+
+    catalog = dp.CatalogServiceClient()
+    models = _models(s.dataset)
+    terms_group = f"projects/{number}/locations/{s.glossary_location}/entryGroups/@dataplex/entries"
+    try:
+        catalog.create_aspect_type(
+            parent=f"projects/{number}/locations/global",
+            aspect_type_id=RULE_TYPE_ID,
+            aspect_type=_rule_type(dp),
+        ).result()
+    except AlreadyExists:
+        pass
+
+    def overview(content: str) -> dict:
+        return {OVERVIEW_KEY: {"content": content}}
+
+    jobs = [(f"{terms_group}/{gname}", overview(f"<p>{_h(spec['glossary']['overview'])}</p>"))]
+    for cid, c in spec["categories"].items():
+        jobs.append((f"{terms_group}/{gname}/categories/{cid}", overview(f"<p>{_h(c['overview'])}</p>")))
+    ruled = 0
+    for tid, t in spec["terms"].items():
+        aspects = overview(term_overview(tid, spec, models))
+        owner = spec["categories"][t["category"]]["owner"]
+        aspects[CONTACTS_KEY] = {"identities": [{"role": "owner", "name": owner}]}
+        if rule := calculation_rule(t, models):
+            aspects[f"{number}.global.{RULE_TYPE_ID}"] = {"metrics": rule}
+            ruled += 1
+        jobs.append((f"{terms_group}/{gname}/terms/{tid}", aspects))
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(lambda j: _set_aspects(catalog, *j), jobs))
+    log(f"  overviews on the glossary, {len(spec['categories'])} categories and {len(spec['terms'])} terms")
+    log(f"  calculation rules on {ruled} terms, an owner on every term")
+
+    sch = schema()
+    group = f"projects/{number}/locations/{s.catalog_location}/entryGroups/@bigquery/entries"
+
+    def table(name: str) -> bool:
+        entry = f"{group}/bigquery.googleapis.com/projects/{s.project}/datasets/{s.dataset}/tables/{name}"
+        try:
+            _set_aspects(catalog, entry, overview(table_overview(name, sch, spec, models)))
+            return True
+        except NotFound:
+            log(f"  {name}: not in Knowledge Catalog yet (run Task 9 first, or again in a minute)")
+            return False
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        done = sum(pool.map(table, sch["tables"]))
+    log(f"  overviews on {done} tables")
 
 
 # --- data agent ---------------------------------------------------------------
@@ -439,7 +684,7 @@ def create_agent(s: Settings) -> str:
         ],
         glossary_terms=[
             gda.GlossaryTerm(
-                display_name=t["display_name"], description=t["description"], labels=t.get("synonyms", [])
+                display_name=t["display_name"], description=full_description(t), labels=t.get("synonyms", [])
             )
             for t in terms.values()
         ],
@@ -573,6 +818,8 @@ def clean(s: Settings) -> None:
     for cid in spec["categories"]:
         gone(f"category {cid}", client.delete_glossary_category, name=f"{gname}/categories/{cid}")
     gone(f"glossary {spec['glossary']['id']}", client.delete_glossary, name=gname)
+    rule_type = f"projects/{number}/locations/global/aspectTypes/{RULE_TYPE_ID}"
+    gone(f"aspect type {RULE_TYPE_ID}", catalog.delete_aspect_type, name=rule_type)
     bigquery.Client(project=s.project).delete_dataset(
         f"{s.project}.{s.dataset}", delete_contents=True, not_found_ok=True
     )

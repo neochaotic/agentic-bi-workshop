@@ -102,3 +102,57 @@ def test_at_most_ten_terms_per_table():
         for link in t.get("links", []):
             per_table.setdefault(link.split(".")[0], set()).add(tid)
     assert all(len(v) <= 10 for v in per_table.values()), per_table
+
+
+def test_glossary_terms_point_at_the_semantic_layer():
+    from mirante.semantic import Request
+
+    models = dw._models("workshop_dw")
+    for tid, t in dw.glossary()["terms"].items():
+        assert t.get("kind") in ("metric", "dimension"), tid
+        for ref in t.get("semantic", []):
+            model_id, item = ref.split(".")
+            m = models[model_id]
+            assert item in m.metrics or item in m.dimensions, f"{tid}: {ref}"
+        if "example" in t:
+            ex = t["example"]
+            models[ex["model"]].compile(Request(**{k: v for k, v in ex.items() if k != "question"}))
+
+
+def test_overviews_fit_the_catalog():
+    spec, sch = dw.glossary(), dw.schema()
+    models = dw._models("workshop_dw")
+    for tid in spec["terms"]:
+        o = dw.term_overview(tid, spec, models)
+        assert o.startswith("<p>") and len(o.encode()) < 120_000, tid
+    for name in sch["tables"]:
+        assert "<h3>How it joins</h3>" in dw.table_overview(name, sch, spec, models), name
+
+
+def test_the_data_agent_gets_values_and_caveats():
+    terms = dw.glossary()["terms"]
+    assert "never by return rate" in dw.full_description(terms["return-reason"])
+    assert "Platinum" in dw.full_description(terms["loyalty-tier"])
+
+
+def test_metric_terms_carry_their_calculation_rule():
+    models = dw._models("workshop_dw")
+    for tid, t in dw.glossary()["terms"].items():
+        rule = dw.calculation_rule(t, models)
+        assert bool(rule) or t["kind"] != "metric", tid
+        assert all(r["formula"] and r["unit"] for r in rule), tid
+
+
+def test_glossary_examples_do_not_give_away_the_stories():
+    # the planted stories are found in 2026 (Task 15); return rates by category show one too
+    for tid, t in dw.glossary()["terms"].items():
+        ex = t.get("example")
+        if ex and ex["filters"].get("year") != ["2025"]:
+            assert set(ex["dimensions"]) <= {"channel", "loyalty_tier"} and ex["model"] == "sales", tid
+        if ex and "return_rate" in ex["metrics"]:
+            assert "category" not in ex["dimensions"], tid
+
+
+def test_every_domain_has_an_owner_and_no_email():
+    for cid, c in dw.glossary()["categories"].items():
+        assert c["owner"] and "@" not in c["owner"], cid

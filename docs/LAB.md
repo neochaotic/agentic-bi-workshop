@@ -420,14 +420,34 @@ uv run mirante dw glossary
 ```
 
 **Check:** it prints `22 terms in 4 categories`, `linked terms to columns`
-(`23 new links` the first time) and `linked related terms` (`21 new links`
-the first time). If you run it again, both say `0 new links`.
+(`27 new links` the first time), `linked related terms` (`21 new links` the
+first time), `overviews on the glossary, 4 categories and 22 terms`,
+`calculation rules on 12 terms, an owner on every term` and `overviews on 8
+tables`. If you run it again, both link lines say `0 new links` and the
+overviews are written again.
 
-🔹 **Optional:** in the console, open **Knowledge Catalog** › **Glossaries** › `retail-workshop`:
-each term links to the columns it defines (`fct_sales.net_amount` and others)
-and to its related terms (Net revenue to Gross margin, Store region to
-Customer region...).
-The terms come from `warehouse/glossary.yaml`.
+🔹 **Optional:** in the console, open **Knowledge Catalog** › **Glossaries** ›
+**Retail workshop glossary** › **Sales** › **Average ticket**. A good catalog
+entry answers the questions people ask before they trust a number:
+
+* **Description** and **Labels**: what it means, its domain and whether it is a
+  metric or a dimension.
+* **Contacts**: the team that answers for the term (fictional teams here).
+* **Overview**: other names people use, the official formula from the semantic
+  layer, how to read it and the mistakes to avoid, and an example question with
+  the SQL the semantic layer writes for it.
+* **Aspects** › **Calculation rule**: the same formula as fields (metric, SQL,
+  unit, source file), for programs that read the catalog.
+* **Related entries**: the columns that hold it. **Related terms**: where to
+  look next.
+
+Then open `fct_sales` in BigQuery (or search it in Knowledge Catalog): its
+overview says what a row is, how it joins to each dimension, and which terms
+and semantic models use it.
+
+Everything there is generated from `warehouse/glossary.yaml`,
+`warehouse/schema.yaml` and `models/*.yaml`, so the catalog cannot drift from
+the numbers: **the glossary explains the rule, the semantic layer runs it.**
 
 ### Task 12. Create the BigQuery data agent
 
