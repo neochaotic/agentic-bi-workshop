@@ -23,7 +23,7 @@ from .dashboard import Step
 from .designer import DraftError, Drafts
 from .knowledge import Knowledge, Term
 from .mcp_server import build_mcp
-from .semantic import Request, RequestError
+from .semantic import DEFAULT_LIMIT, Request, RequestError
 
 log = logging.getLogger("mirante")
 
@@ -174,7 +174,7 @@ def create_app(
                 **res.model_dump(),
                 type=view.type,
                 ignored=[k for k, v in body.filters.items() if v and k not in req.filters],
-                cut=0 < req.limit <= len(res.rows),
+                cut=len(res.rows) >= (req.limit or DEFAULT_LIMIT),
             )
         except RequestError:
             raise
@@ -188,7 +188,9 @@ def create_app(
     async def dimension_values(dim: str):
         if dim in values_cache:
             return values_cache[dim]
-        m = next((m for m in catalog.models.values() if dim in m.dimensions), None)
+        # the main model first, like the labels: it has members the others lack (Online, Anonymous)
+        models = [catalog.model(), *catalog.models.values()]
+        m = next((m for m in models if dim in m.dimensions), None)
         if m is None:
             raise HTTPException(404, "no such dimension")
         d = m.dimensions[dim]

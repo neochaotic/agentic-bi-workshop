@@ -356,3 +356,22 @@ async def test_each_tool_call_is_reported_while_the_agent_works(catalog):
             "text": "Querying Net revenue by Channel (official metrics)",
         }
     ]
+
+
+async def test_the_agent_is_told_when_the_limit_may_have_cut_rows(catalog):
+    llm = Script(
+        steps={
+            "analyst": [
+                call("query_metrics", metrics=["net_revenue"], dimensions=["channel"], limit=2),
+                call("query_metrics", metrics=["net_revenue"], dimensions=["channel"]),
+                text("ok"),
+            ]
+        }
+    )
+    await Agents(llm, catalog).ask("q")
+    assert "there may be more rows" in str(llm.seen[1].contents)
+    assert str(llm.seen[2].contents).count("there may be more rows") == 1  # the full list has no such note
+
+
+def test_the_agent_knows_the_last_returns_are_incomplete(catalog):
+    assert "Never read the fall in November 2026 as an improvement" in catalog.describe()

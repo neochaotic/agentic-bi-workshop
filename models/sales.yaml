@@ -131,15 +131,18 @@ metrics:
     sql: ROUND(SAFE_DIVIDE(SUM(s.returned_quantity), SUM(s.quantity)), 4)
     format: percent
     synonyms: [devolução, taxa de devolução]
+    notes: Returns come 2 to 22 days after the sale, so sales since 2026-11-09 still have few returns. Never read the fall in November 2026 as an improvement; compare periods without it.
   returned_units:
     label: Returned units
     description: Units that came back.
     sql: SUM(s.returned_quantity)
     format: number
+    notes: Returns come 2 to 22 days after the sale, so sales since 2026-11-09 still have few returns. Never read the fall in November 2026 as an improvement; compare periods without it.
   refunds:
     label: Refunds
     sql: ROUND(SUM(s.refund_amount), 2)
     format: currency
+    notes: Returns come 2 to 22 days after the sale, so sales since 2026-11-09 still have few returns. Never read the fall in November 2026 as an improvement; compare periods without it.
   customers:
     label: Customers
     description: Distinct identified customers. Anonymous store purchases are not counted.

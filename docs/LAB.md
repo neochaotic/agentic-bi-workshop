@@ -960,7 +960,9 @@ they change from run to run.
 
 Review it like a person who signs it:
 
-1. Open each page: every chart must have data and answer its title.
+1. Open each page: every chart must have data and answer its title. A fall in
+   returns in November 2026 is not good news: returns come 2 to 22 days after
+   the sale, and the data ends on November 30.
 2. Click a bar or a row and split it, as in Task 17. The designer chose what
    each chart can be split by, and its ready questions.
 3. Click **Publish** (or **Discard**).

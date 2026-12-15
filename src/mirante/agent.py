@@ -38,7 +38,7 @@ from pydantic import BaseModel, ValidationError
 from .catalog import Catalog, QueryResult
 from .designer import Drafts, check, pages_without_a_chart
 from .knowledge import Knowledge
-from .semantic import Request, RequestError
+from .semantic import DEFAULT_LIMIT, Request, RequestError
 
 log = logging.getLogger("mirante")
 PROMPT = files("mirante").joinpath("prompt.md").read_text()
@@ -120,6 +120,10 @@ def semantic_tools(catalog: Catalog) -> list[FunctionTool]:
         if len(res.rows) > MAX_ROWS_TO_MODEL:
             out["note"] = (
                 f"first {MAX_ROWS_TO_MODEL} of {len(res.rows)} rows; filter or aggregate for the rest"
+            )
+        elif len(res.rows) >= (limit if limit > 0 else DEFAULT_LIMIT):
+            out["note"] = (
+                "there may be more rows: this is the limit; raise it (up to 1000) before you count or add up"
             )
         return out
 

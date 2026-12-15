@@ -5,6 +5,8 @@ it("formats metric values", () => {
   expect(formatValue(1234.5, "currency")).toBe("R$1,235");
   expect(formatValue(0.0834, "percent")).toBe("8.3%");
   expect(formatValue(1500, "number")).toBe("1,500");
+  expect(formatValue(28.3, "number")).toBe("28.3");
+  expect(formatValue(2.64, "number")).toBe("2.64");
   expect(formatValue(null, "number")).toBe("—");
 });
 

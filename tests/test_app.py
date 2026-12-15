@@ -51,6 +51,9 @@ def test_bad_requests(client, path, body, code):
 def test_dimension_values(client):
     assert client.get("/api/dimensions/channel/values").json() == ["App", "Store", "Website"]
     assert "Delivery" in client.get("/api/dimensions/topic/values").json()
+    # several models have these; sales, the main one, is the one with every member
+    assert "Online" in client.get("/api/dimensions/region/values").json()
+    assert "Anonymous" in client.get("/api/dimensions/customer_region/values").json()
 
 
 def test_mcp_endpoint_is_mounted(client):

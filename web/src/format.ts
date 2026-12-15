@@ -1,6 +1,6 @@
 import type { Metric } from "./api";
 
-const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
 
