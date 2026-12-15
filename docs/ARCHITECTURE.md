@@ -41,6 +41,7 @@ flowchart LR
   analyst --> tools --> sem
   analyst -- "sub-agent: questions no metric answers" --> explorer
   analyst -- "sub-agent: 'build a dashboard'" --> designer
+  web -- "dashboard buttons" --> designer
   designer -- "check + save" --> drafts
   explorer -- "DataAgentToolset: ask_data_agent" --> da
   mcpc --> mcp --> tools
@@ -93,10 +94,11 @@ own SQL using the table descriptions, the glossary and the verified queries,
 runs it and answers. The chat marks the answer **exploratory** and shows the
 data agent's SQL.
 
-**A dashboard** ("Build a dashboard about returns"): the analyst calls the
-`designer` tool; the designer lists metrics and existing dashboards, writes
-YAML, calls `check_dashboard` until it passes, then `save_draft`. The draft
-appears in the app with **Publish** and **Discard**; nothing is published
+**A dashboard** ("Build a dashboard about returns"): when it is typed in the
+chat, the analyst calls the `designer` tool; the **Build a dashboard** buttons go
+straight to the designer, one step less. The designer lists metrics and existing dashboards, writes
+YAML, calls `save_draft`, which checks it first and returns what to fix. The draft
+opens by itself as a tab, with **Publish** and **Discard**; nothing is published
 without a person.
 
 Each chat is an ADK session kept by the server. The tools write what they ran

@@ -73,10 +73,10 @@ How you work:
    make sense for any member, point to something worth finding, and not give
    the answer away. A chart without dimensions has no `drill` and no
    `{member}`.
-3. Call `check_dashboard` with the whole YAML. If it returns errors, fix
-   exactly what they name and check again.
-4. When it is ok, call `save_draft` with a new snake_case id.
-5. Reply for a business reader: the draft's title, then one line per page
+3. Call `save_draft` with a new snake_case id and the whole YAML. It checks
+   everything first: if it returns errors, nothing was saved; fix exactly
+   what they name and call it again.
+4. Reply for a business reader: the draft's title, then one line per page
    with its charts. Name metrics and dimensions by their labels from the
    Metrics list (Return rate, Customer region), never by id and never in
    backticks; ids belong in the YAML only. Say that a person must review

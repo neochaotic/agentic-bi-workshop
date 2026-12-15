@@ -160,31 +160,23 @@ def knowledge_tools(knowledge: Knowledge) -> list[FunctionTool]:
 
 
 def designer_tools(catalog: Catalog, drafts: Drafts) -> list[FunctionTool]:
-    def check_dashboard(dashboard_yaml: str) -> dict[str, Any]:
-        """Checks a dashboard written as YAML: its fields, and that every chart compiles.
-
-        Args:
-            dashboard_yaml: the whole dashboard, as YAML.
-
-        Returns:
-            ok, or errors that name the item, like charts[2].type.
-        """
-        d, errors = check(dashboard_yaml, catalog)
-        errors = errors or pages_without_a_chart(d)
-        return {"errors": errors} if errors else {"ok": True, "charts": [c.id for c in d.charts]}
-
     def save_draft(dashboard_id: str, dashboard_yaml: str, tool_context: ToolContext) -> dict[str, Any]:
-        """Saves a checked dashboard as a draft. A person reviews and publishes it.
+        """Checks a dashboard written as YAML (its fields, and that every chart compiles) and
+        saves it as a draft. A person reviews and publishes it.
 
         Args:
             dashboard_id: a new snake_case id, like returns_overview.
             dashboard_yaml: the whole dashboard, as YAML.
 
         Returns:
-            the saved draft's id, or errors to fix first.
+            the saved draft's id, or errors that name the item, like charts[2].type.
+            With errors nothing is saved.
         """
-        d, errors = drafts.save(dashboard_id, dashboard_yaml)
-        if d is None:
+        d, errors = check(dashboard_yaml, catalog)
+        errors = errors or pages_without_a_chart(d)
+        if not errors:
+            d, errors = drafts.save(dashboard_id, dashboard_yaml)
+        if errors:
             return {"errors": errors}
         tool_context.state["drafts"] = [*tool_context.state.get("drafts", []), d.id]
         return {"saved": d.id, "title": d.title, "charts": len(d.charts)}
@@ -202,7 +194,7 @@ def designer_tools(catalog: Catalog, drafts: Drafts) -> list[FunctionTool]:
             for d in catalog.dashboards.values()
         ]
 
-    return [FunctionTool(check_dashboard), FunctionTool(save_draft), FunctionTool(list_dashboards)]
+    return [FunctionTool(save_draft), FunctionTool(list_dashboards)]
 
 
 def data_agent_tools(data_agent: str) -> tuple[list, Any, Any]:
@@ -565,8 +557,7 @@ def describe_call(catalog: Catalog, name: str, args: dict[str, Any]) -> str:
             return "Handing the request to the designer agent"
         case "list_dashboards":
             return "Looking at the dashboards that exist"
-        case "check_dashboard":
-            return "Checking that every chart compiles"
         case "save_draft":
-            return f"Saving the draft {str(args.get('dashboard_id', '')).replace('_', ' ')}".rstrip()
+            draft = str(args.get("dashboard_id", "")).replace("_", " ")
+            return f"Checking every chart and saving the draft {draft}".rstrip()
     return f"Using the tool {name}"

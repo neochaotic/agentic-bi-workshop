@@ -183,7 +183,7 @@ async def test_designer_drafts_a_dashboard_for_the_analyst(catalog, tmp_path):
     from mirante.designer import Drafts
 
     bad = "title: Returns\nmodel: sales\ncharts:\n  - {id: a, type: pie, metrics: [return_rate]}\n"
-    good = bad.replace("pie", "kpi")
+    good = bad.replace("pie", "bar").replace("[return_rate]", "[return_rate], dimensions: [category]")
 
     class Both(Script):
         async def generate_content_async(self, llm_request, stream=False):
@@ -202,7 +202,7 @@ async def test_designer_drafts_a_dashboard_for_the_analyst(catalog, tmp_path):
                 text("Draft returns_overview is ready."),
             ],
             "designer": [
-                call("check_dashboard", dashboard_yaml=bad),
+                call("save_draft", dashboard_id="returns_overview", dashboard_yaml=bad),
                 call("save_draft", dashboard_id="returns_overview", dashboard_yaml=good),
                 text("Saved returns_overview."),
             ],
@@ -211,14 +211,14 @@ async def test_designer_drafts_a_dashboard_for_the_analyst(catalog, tmp_path):
     agents = Agents(llm, catalog, drafts=Drafts(catalog, tmp_path, tmp_path / "drafts"))
     ans = await agents.ask("make me a returns dashboard")
     assert ans.drafts == ["returns_overview"] and catalog.dashboards["returns_overview"].draft
-    errors = next(r.response for r in responses(llm, 2) if r.name == "check_dashboard")["errors"]
+    errors = next(r.response for r in responses(llm, 2) if r.name == "save_draft")["errors"]
     assert "charts[0].type" in errors[0]  # the designer saw what to fix
 
 
 async def test_designer_engine_skips_the_analyst_and_thinks_briefly(catalog, tmp_path):
     from mirante.designer import Drafts
 
-    good = "title: Returns\nmodel: sales\ncharts:\n  - {id: a, type: kpi, metrics: [return_rate]}\n"
+    good = "title: Returns\nmodel: sales\ncharts:\n  - {id: a, type: bar, metrics: [return_rate], dimensions: [category]}\n"
     llm = Script(
         steps={  # Script names every non-explorer agent "analyst"; the prompt check below tells them apart
             "analyst": [
@@ -350,7 +350,7 @@ def test_tool_calls_read_as_business_steps(catalog):
     assert "BigQuery data agent" in describe_call(catalog, "ask_data_agent", {})
     assert (
         describe_call(catalog, "save_draft", {"dashboard_id": "returns_by_reason"})
-        == "Saving the draft returns by reason"
+        == "Checking every chart and saving the draft returns by reason"
     )
     assert describe_call(catalog, "explain_term", {"term": "NPS"}) == "Reading “NPS” in the business glossary"
     many = {"metrics": ["net_revenue", "orders", "refunds", "gross_margin"]}
