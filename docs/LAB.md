@@ -1078,22 +1078,7 @@ Platform** (the new home of Vertex AI), which keeps the sessions for you. The
 agents' code stays the same; the deploy, the connection to the screen and the
 permissions change.
 
-> 🔹 **Optional: see your agent in Google's agent platform.** This publishes a
-> copy of the `analyst` to Agent Runtime. The app does not use it: it is there
-> to look at. ⏱ ⚙️ Commands: 4 to 6 min, so start it and go on with something else.
->
-> ```bash
-> source ~/mirante.env
-> cd ~/agentic-bi-workshop
-> scripts/agent_runtime.sh deploy
-> ```
->
-> **Check:** it says `Deployed to Agent Platform` and shows a link. If it says
-> `Deploy failed`, paste the block again: it updates the copy instead of making another.
-> Open it, ask `What does net revenue mean, and who owns it?` in the playground,
-> then look at the trace of the answer: the Gemini calls, the `explain_term`
-> tool and, inside it, the read of Knowledge Catalog. A question with numbers
-> shows the BigQuery jobs instead. Traces take a minute or two to appear.
+🏁 To try it, see the take-home [challenge](CHALLENGE.md).
 
 ---
 
@@ -1103,14 +1088,7 @@ permissions change.
 
 ⏱ Task: 4 min · ⚙️ Commands: 1:40
 
-🔹 **Optional, only if you published the copy to Agent Runtime** (Task 19):
-delete it first, while its service account still exists.
-
-```bash
-source ~/mirante.env
-cd ~/agentic-bi-workshop
-scripts/agent_runtime.sh delete
-```
+If you did the [challenge](CHALLENGE.md), follow its clean up first.
 
 ▶ **Run**
 
@@ -1163,71 +1141,9 @@ Shell for something else afterwards, also remove your settings:
 
 ---
 
-## 🏁 Challenge: move the agents to Agent Runtime
+## 🏁 Challenge
 
-Take-home work, with no step-by-step: here the screen and the agents share one
-Cloud Run service, so chats and drafts live in its memory and only one instance
-can run. Make the agents a managed service on **Agent Runtime** (Gemini
-Enterprise Agent Platform), and the app only the screen.
-
-**Goal:** the app on Cloud Run keeps the dashboards and the chat, but every
-question goes to the `analyst` running on Agent Runtime, and a conversation
-survives a new Cloud Run instance.
-
-**Warm-up: start with the data agent you already have.** The `explorer` only
-wraps the BigQuery data agent from Task 12: no semantic layer, no drafts. As its
-own small agent it goes to Agent Runtime as is. For example, in
-`challenge/explorer/agent.py` (with an empty `__init__.py` that does
-`from . import agent` and a `requirements.txt` with `google-adk`):
-
-```python
-import os
-
-import google.auth
-from google.adk.agents import LlmAgent
-from google.adk.tools.data_agent import DataAgentCredentialsConfig, DataAgentToolset
-
-creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
-DATA_AGENT = os.environ["MIRANTE_DATA_AGENT"]  # printed by Task 12
-
-root_agent = LlmAgent(
-    name="explorer",
-    model="gemini-4-hydrogen",
-    instruction=f"Answer questions about the Maré retail data by asking the data agent {DATA_AGENT}. "
-    "Say that the numbers are exploratory and show the SQL it ran.",
-    tools=[DataAgentToolset(tool_filter=["ask_data_agent"],
-                            credentials_config=DataAgentCredentialsConfig(credentials=creds))],
-)
-```
-
-Put `MIRANTE_DATA_AGENT=...` in a `.env` file in the same folder, and publish
-it the way `scripts/agent_runtime.sh` does (`adk deploy agent_engine` with
-`--service_account="$RUN_SA"`),
-then ask it in the playground: `Which product categories do App customers buy
-together most often?`
-
-**Hints for the whole move, in the order you will need them:**
-
-1. Start from the optional step of Task 19: `scripts/agent_runtime.sh deploy`
-   already publishes a copy of the `analyst`. Read the script.
-2. Sessions: on Agent Runtime the platform keeps them. In ADK that is
-   `VertexAiSessionService` instead of `InMemorySessionService`
-   (`src/mirante/agent.py`).
-3. The screen: `/api/ask/stream` calls `Agents.ask`. Write another class with the
-   same `ask`, which sends the question to the deployed agent and turns its events
-   into the same live steps.
-4. Drafts: the designer saves YAML on the instance's disk. Where should a draft
-   live so the screen can show it? (A Cloud Storage bucket is one answer.)
-5. Permissions: which service account runs the agent on Agent Runtime, and which
-   roles does it need for BigQuery, the data agent and Knowledge Catalog? Give
-   it the same ones `mirante-run` has, and no more.
-6. Then raise `--max-instances` of the Cloud Run service above 1: nothing should
-   break.
-
-**Done when:** you ask a question, deploy a new Cloud Run revision, reload the
-page, and the agent still remembers the conversation.
-
-Clean up as in Task 20, plus the Agent Runtime copy.
+Take-home: move the agents to Agent Runtime. See [CHALLENGE.md](CHALLENGE.md).
 
 ---
 
