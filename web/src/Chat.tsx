@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, type Answer, type Chart, type Filters, type Info, type QueryResult } from "./api";
+import { api, type Answer, type Chart, type Filters, type Info, type QueryResult, type Step } from "./api";
 
-interface Message { role: "user" | "model"; text: string; answer?: Answer; error?: boolean }
+interface Message { role: "user" | "model"; text: string; answer?: Answer; error?: boolean; steps?: Step[]; seconds?: number }
 
 interface Props {
   info: Info;
@@ -18,6 +18,7 @@ export function Chat({ info, questions, dashboard, filters, chart, onClearChart,
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [steps, setSteps] = useState<Step[]>([]);
   const [sessionId] = useState(() => crypto.randomUUID());
   const list = useRef<HTMLDivElement>(null);
 
@@ -27,20 +28,28 @@ export function Chat({ info, questions, dashboard, filters, chart, onClearChart,
     const last = box?.lastElementChild as HTMLElement | null | undefined;
     if (!box || !last || messages.length === 0) return;
     box.scrollTop = last.querySelector(".draft-link") ? box.scrollHeight : last.offsetTop - box.offsetTop - 16;
-  }, [messages, busy]);
+  }, [messages, busy, steps.length]);
 
   async function ask(question: string) {
     if (!question.trim() || busy) return;
     setMessages((ms) => [...ms, { role: "user", text: question }]);
     setText("");
     setBusy(true);
+    setSteps([]);
+    const start = Date.now();
+    const seen: Step[] = [];
     try {
-      const answer = await api.ask({ question, session_id: sessionId, dashboard, chart: chart?.id, filters });
-      setMessages((ms) => [...ms, { role: "model", text: answer.text, answer }]);
+      const answer = await api.askStream({ question, session_id: sessionId, dashboard, chart: chart?.id, filters }, (s) => {
+        seen.push(s);
+        setSteps([...seen]);
+      });
+      const seconds = Math.round((Date.now() - start) / 1000);
+      setMessages((ms) => [...ms, { role: "model", text: answer.text, answer, steps: seen, seconds }]);
     } catch (e) {
-      setMessages((ms) => [...ms, { role: "model", text: (e as Error).message, error: true }]);
+      setMessages((ms) => [...ms, { role: "model", text: (e as Error).message, error: true, steps: seen }]);
     } finally {
       setBusy(false);
+      setSteps([]);
     }
   }
 
@@ -82,9 +91,15 @@ export function Chat({ info, questions, dashboard, filters, chart, onClearChart,
               <button key={id} className="chip draft-link" onClick={(e) => onOpenDashboard(id, e.currentTarget)}>Open draft: {id}</button>
             ))}
             {m.answer && m.answer.queries.length > 0 && <Provenance answer={m.answer} />}
+            {m.steps && m.steps.length > 0 && (
+              <details className="steps-done">
+                <summary>How the agents got here · {m.steps.length} {m.steps.length === 1 ? "step" : "steps"}{m.seconds !== undefined && ` · ${m.seconds} s`}</summary>
+                <Steps steps={m.steps} />
+              </details>
+            )}
           </div>
         ))}
-        {busy && <p className="muted small">Thinking…</p>}
+        {busy && <Working steps={steps} />}
       </div>
       <div className="suggestions">
         {suggestions.map((s) => (
@@ -202,4 +217,38 @@ function formatBytes(n: number): string {
   if (n >= 2 ** 30) return `${(n / 2 ** 30).toFixed(2)} GB`;
   if (n >= 2 ** 20) return `${(n / 2 ** 20).toFixed(0)} MB`;
   return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+const AGENT_NAMES: Record<string, string> = { analyst: "Analyst", explorer: "Explorer", designer: "Designer" };
+
+function Steps({ steps, live = false }: { steps: Step[]; live?: boolean }) {
+  return (
+    <ol className="steps">
+      {steps.map((s, i) => (
+        <li key={i} className={live && i === steps.length - 1 ? "step current" : "step"}>
+          <span className={`step-agent ${s.agent}`}>{AGENT_NAMES[s.agent] ?? s.agent}</span>
+          <span>{s.text}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** While the agents work: what they did so far, and a clock, so a long answer never looks stuck. */
+function Working({ steps }: { steps: Step[] }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setSeconds((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <div className="working" role="status">
+      <p className="working-head">
+        <span className="spinner" aria-hidden="true" />
+        {steps.length === 0 ? "The analyst is reading the question" : "Working"} · {seconds} s
+      </p>
+      {steps.length > 0 && <Steps steps={steps} live />}
+      {steps.length > 0 && <p className="muted small">Then the analyst writes the answer.</p>}
+    </div>
+  );
 }

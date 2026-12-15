@@ -288,3 +288,37 @@ async def test_on_sample_data_the_analyst_is_told_the_numbers_are_made_up(catalo
     llm = Script(steps={"analyst": [text("Made-up sample numbers: 1.")]})
     await Agents(llm, catalog).ask("orders?")
     assert "Made-up numbers" in str(llm.seen[0].config.system_instruction)
+
+
+def test_tool_calls_read_as_business_steps(catalog):
+    from mirante.agent import describe_call
+
+    text = describe_call(
+        catalog,
+        "query_metrics",
+        {"metrics": ["net_revenue"], "dimensions": ["channel"], "filters": {"year": ["2026"]}},
+    )
+    assert text == "Querying Net revenue by Channel for Year 2026 (official metrics)"
+    assert "BigQuery data agent" in describe_call(catalog, "ask_data_agent", {})
+    assert (
+        describe_call(catalog, "save_draft", {"dashboard_id": "returns"})
+        == "Designer: saving the draft returns"
+    )
+    assert describe_call(catalog, "something_new", {}) == "Using the tool something_new"
+
+
+async def test_each_tool_call_is_reported_while_the_agent_works(catalog):
+    llm = Script(
+        steps={
+            "analyst": [
+                call("query_metrics", metrics=["net_revenue"], dimensions=["channel"]),
+                text("App leads."),
+            ]
+        }
+    )
+    seen = []
+    answer = await Agents(llm, catalog).ask("Which channel?", on_step=seen.append)
+    assert answer.text == "App leads."
+    assert seen == [
+        {"agent": "analyst", "tool": "query_metrics", "text": "Querying Net revenue by Channel (official metrics)"}
+    ]

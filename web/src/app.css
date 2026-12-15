@@ -123,3 +123,22 @@ details summary { color: var(--brand); font-weight: 600; cursor: pointer; }
 .page-tab:hover { color: var(--text); }
 .page-tab.on { color: var(--brand); border-bottom-color: var(--accent); }
 .page-count { font-size: 11px; font-weight: 500; background: var(--surface-alt); color: var(--text-muted); border-radius: 999px; padding: 1px 7px; }
+
+/* live progress of an answer */
+.working { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface, transparent); }
+.working-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+.spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 12.5px; }
+.step { display: flex; gap: 8px; align-items: baseline; opacity: 0.8; }
+.working .step { animation: step-in 0.25s ease-out; }
+.step.current { opacity: 1; font-weight: 600; }
+@keyframes step-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .working .step { animation: none; } }
+.step-agent { flex: none; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 6px; border-radius: 6px; background: var(--border); }
+.step-agent.explorer { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.step-agent.designer { background: color-mix(in srgb, var(--series-2, var(--accent)) 30%, transparent); }
+.steps-done { margin-top: 6px; font-size: 12px; }
+.steps-done summary { cursor: pointer; color: var(--text-muted); }
+.steps-done .steps { margin-top: 6px; }

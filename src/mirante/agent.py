@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 from collections import OrderedDict
+from collections.abc import Callable
 from importlib.resources import files
 from typing import Any, Literal
 
@@ -57,6 +58,9 @@ class Answer(BaseModel):
     delegated: bool = False
     # Draft dashboards the designer saved while answering.
     drafts: list[str] = []
+
+
+Step = Callable[[dict[str, str]], None]
 
 
 def _record(tool_context: ToolContext, result: QueryResult, delegated: bool = False) -> None:
@@ -384,7 +388,12 @@ class Agents:
         return self.explorer is not None
 
     async def ask(
-        self, question: str, context: str = "", session_id: str = "default", engine: Engine = "semantic"
+        self,
+        question: str,
+        context: str = "",
+        session_id: str = "default",
+        engine: Engine = "semantic",
+        on_step: Step | None = None,
     ) -> Answer:
         if not question.strip():
             raise ValueError("empty question")
@@ -410,6 +419,9 @@ class Agents:
                 tool_thread_pool_config=ToolThreadPoolConfig(max_workers=8),
             ),
         ):
+            if on_step is not None:
+                for step in self.steps(event):
+                    on_step(step)
             if event.is_final_response() and event.content and event.content.parts:
                 final = "".join(p.text or "" for p in event.content.parts if not p.thought)
         session = await self.sessions.get_session(
@@ -424,3 +436,51 @@ class Agents:
             delegated=bool(state.get("delegated")) or engine == "bigquery",
             drafts=list(state.get("drafts", [])),
         )
+
+    def steps(self, event: Any) -> list[dict[str, str]]:
+        """What an ADK event shows the person while they wait: one line per tool
+        call, in business words."""
+        out = []
+        for call in event.get_function_calls() or []:
+            text = describe_call(self.catalog, call.name, dict(call.args or {}))
+            if text:
+                out.append({"agent": event.author or "", "tool": call.name, "text": text})
+        return out
+
+
+def describe_call(catalog: Catalog, name: str, args: dict[str, Any]) -> str:
+    """A tool call as a short sentence for the chat's progress list. Unknown
+    tools get a generic line, so a new tool still shows that work goes on."""
+    pub = catalog.public()
+
+    def label(kind: str, ids: Any) -> str:
+        ids = ids if isinstance(ids, list) else []
+        return ", ".join(pub[kind].get(i, {}).get("label", i) for i in ids if isinstance(i, str))
+
+    match name:
+        case "query_metrics":
+            text = f"Querying {label('metrics', args.get('metrics')) or 'the metrics'}"
+            if dims := label("dimensions", args.get("dimensions")):
+                text += f" by {dims}"
+            filters = args.get("filters")
+            if isinstance(filters, dict) and filters:
+                text += " for " + "; ".join(
+                    f"{label('dimensions', [k])} {', '.join(map(str, v if isinstance(v, list) else [v]))}"
+                    for k, v in filters.items()
+                )
+            return text + " (official metrics)"
+        case "list_metrics":
+            return "Reading the metric definitions of the semantic layer"
+        case "explorer":
+            return "Handing the question to the explorer: no metric covers it"
+        case "ask_data_agent":
+            return "Asking the BigQuery data agent, which writes its own SQL (exploratory)"
+        case "designer":
+            return "Handing the request to the designer agent"
+        case "list_dashboards":
+            return "Designer: looking at the dashboards that exist"
+        case "check_dashboard":
+            return "Designer: checking that every chart compiles"
+        case "save_draft":
+            return f"Designer: saving the draft {args.get('dashboard_id', '')}".rstrip()
+    return f"Using the tool {name}"

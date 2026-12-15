@@ -3,6 +3,7 @@ endpoint, the MCP endpoint and the built web app."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -12,7 +13,7 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi import Request as HTTPRequest
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -167,20 +168,68 @@ def create_app(
         values_cache[dim] = [row[0] for row in res.rows if row[0] is not None]
         return values_cache[dim]
 
-    @app.post("/api/ask")
-    async def ask(body: AskBody) -> Answer:
-        on = agents is not None and (body.engine == "semantic" or agents.data_agent)
-        if not on:
+    def agent_on(body: AskBody) -> Agents:
+        if agents is None or (body.engine == "bigquery" and not agents.data_agent):
             hint = (
                 "MIRANTE_DATA_AGENT"
                 if body.engine == "bigquery"
                 else "MIRANTE_AGENT_MODEL and a Gemini API key (GEMINI_API_KEY) or Vertex AI (GOOGLE_GENAI_USE_VERTEXAI=true)"
             )
             raise HTTPException(503, f"this agent is off: set {hint}, then restart")
+        return agents
+
+    @app.post("/api/ask")
+    async def ask(body: AskBody) -> Answer:
+        return await run(body)
+
+    @app.post("/api/ask/stream")
+    async def ask_stream(body: AskBody):
+        """The same answer as server-sent events: a `step` for each tool call while
+        the agents work, then `answer` (or `error`), so the person sees progress."""
+        agent_on(body)  # fail fast, as a plain HTTP error
+        queue: asyncio.Queue[tuple[str, object]] = asyncio.Queue()
+
+        async def work() -> None:
+            try:
+                answer = await run(body, on_step=lambda step: queue.put_nowait(("step", step)))
+                queue.put_nowait(("answer", answer.model_dump(mode="json")))
+            except HTTPException as e:
+                queue.put_nowait(("error", {"detail": e.detail}))
+            except Exception as e:  # noqa: BLE001
+                queue.put_nowait(("error", {"detail": str(e)}))
+
+        async def events():
+            task = asyncio.create_task(work())
+            try:
+                while True:
+                    try:
+                        kind, data = await asyncio.wait_for(queue.get(), timeout=5)
+                    except TimeoutError:
+                        yield ": still working\n\n"  # keeps proxies from closing a quiet stream
+                        continue
+                    yield f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+                    if kind != "step":
+                        return
+            finally:
+                if not task.done():
+                    task.cancel()
+
+        return StreamingResponse(
+            events(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    async def run(body: AskBody, on_step=None) -> Answer:
+        a = agent_on(body)
         start = time.monotonic()
         try:
-            answer = await agents.ask(  # type: ignore[union-attr]
-                body.question, screen_context(catalog, body), f"{body.engine}-{body.session_id}", body.engine
+            answer = await a.ask(
+                body.question,
+                screen_context(catalog, body),
+                f"{body.engine}-{body.session_id}",
+                body.engine,
+                on_step=on_step,
             )
         except Exception as e:  # noqa: BLE001 - report any model failure to the screen
             log.warning("⚠️ question failed after %.1f s: %s", time.monotonic() - start, str(e)[:300])
