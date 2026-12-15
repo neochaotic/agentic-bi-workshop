@@ -377,7 +377,7 @@ chat with it there.
 > Knowledge Catalog publishes it on the table's page (BigQuery Studio ›
 > `fct_sales` › **Data profile**), so people and agents see what the data
 > really holds, not only what the descriptions say. It reads a 10% sample of
-> `fct_sales` and the whole of the two smaller facts. ⏱ commands: about 4 min (most of it creating the scans the first time)
+> `fct_sales` and the whole of the two smaller facts. ⏱ commands: about 1 to 4 min (longer in a new project)
 >
 > ```bash
 > source ~/mirante.env
@@ -674,6 +674,11 @@ port 8080**.
 App, about +38%. This answer now comes from Cloud Run, as the `mirante-run`
 service account.
 
+If a draft you just made answers `Not found`, or the chat forgets the
+conversation, Cloud Run started a new instance: chats and drafts live in the
+instance's memory (Task 20). It happens most in the first minutes after a
+deploy. Reload the page and ask again.
+
 Press `Ctrl+C` to stop the proxy; the service keeps running.
 
 🔹 **Optional:** to let a colleague open it with their own proxy, give them
@@ -700,6 +705,14 @@ source ~/mirante.env
 cd ~/agentic-bi-workshop
 gcloud run services delete mirante --region "$REGION" --quiet
 gcloud artifacts repositories delete cloud-run-source-deploy --location "$REGION" --quiet
+# take the roles away first, so no "deleted:serviceAccount" entries stay in the policy
+for ROLE in roles/bigquery.jobUser roles/geminidataanalytics.dataAgentUser \
+            roles/cloudaicompanion.user roles/aiplatform.user; do
+  gcloud projects remove-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$RUN_SA" \
+    --role="$ROLE" --condition=None --quiet >/dev/null 2>&1
+done
+gcloud projects remove-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$BUILD_SA" \
+  --role=roles/run.builder --condition=None --quiet >/dev/null 2>&1
 gcloud iam service-accounts delete "$RUN_SA" --quiet
 gcloud iam service-accounts delete "$BUILD_SA" --quiet
 uv run mirante dw clean --yes
