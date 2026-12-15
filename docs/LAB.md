@@ -390,8 +390,8 @@ uv run mirante dw glossary
 
 **Check:** it prints `22 terms in 4 categories`, `linked terms to columns`
 (`27 new links` the first time), `linked related terms` (`21 new links` the
-first time), `overviews on the glossary, 4 categories and 22 terms` and
-`overviews on 8 tables`. If you run it again, both link lines say `0 new links`
+first time), `overviews on the glossary, 4 categories and 22 terms`,
+`calculation rules on 12 terms` and `overviews on 8 tables`. If you run it again, both link lines say `0 new links`
 and the overviews are written again.
 
 🔹 **Optional:** in the console, open **Knowledge Catalog** › **Glossaries** ›
@@ -403,6 +403,8 @@ entry answers the questions people ask before they trust a number:
 * **Overview**: other names people use, the official formula from the semantic
   layer, how to read it and the mistakes to avoid, and an example question with
   the SQL the semantic layer writes for it.
+* **Aspects** › **Calculation rule**: the same formula as fields (metric, SQL,
+  unit, source file), for programs that read the catalog.
 * **Related entries**: the columns that hold it. **Related terms**: where to
   look next.
 
