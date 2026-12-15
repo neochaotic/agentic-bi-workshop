@@ -22,6 +22,7 @@ import os
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from string import Template
 
@@ -182,7 +183,9 @@ def create_glossary(s: Settings) -> None:
                 raise
 
     for tid, t in spec["terms"].items():
-        description = t["description"]
+        # the data agent reads the description, so the caveats go there too
+        values = f"Values: {', '.join(t['values'])}." if t.get("values") else ""
+        description = " ".join(x for x in (t["description"], values, t.get("notes", "")) if x)
         if t.get("synonyms"):
             description += f" Also called: {', '.join(t['synonyms'])}."
         term = dp.GlossaryTerm(
@@ -397,23 +400,32 @@ def write_overviews(s: Settings, number: str, gname: str, spec: dict) -> None:
     catalog = dp.CatalogServiceClient()
     models = _models(s.dataset)
     terms_group = f"projects/{number}/locations/{s.glossary_location}/entryGroups/@dataplex/entries"
-    _set_overview(catalog, f"{terms_group}/{gname}", f"<p>{_h(spec['glossary']['overview'])}</p>")
-    for cid, c in spec["categories"].items():
-        _set_overview(catalog, f"{terms_group}/{gname}/categories/{cid}", f"<p>{_h(c['overview'])}</p>")
-    for tid in spec["terms"]:
-        _set_overview(catalog, f"{terms_group}/{gname}/terms/{tid}", term_overview(tid, spec, models))
+    jobs = [(f"{terms_group}/{gname}", f"<p>{_h(spec['glossary']['overview'])}</p>")]
+    jobs += [
+        (f"{terms_group}/{gname}/categories/{cid}", f"<p>{_h(c['overview'])}</p>")
+        for cid, c in spec["categories"].items()
+    ]
+    jobs += [
+        (f"{terms_group}/{gname}/terms/{tid}", term_overview(tid, spec, models)) for tid in spec["terms"]
+    ]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(lambda j: _set_overview(catalog, *j), jobs))
     log(f"  overviews on the glossary, {len(spec['categories'])} categories and {len(spec['terms'])} terms")
 
     sch = schema()
     group = f"projects/{number}/locations/{s.catalog_location}/entryGroups/@bigquery/entries"
-    done = 0
-    for name in sch["tables"]:
+
+    def table(name: str) -> bool:
         entry = f"{group}/bigquery.googleapis.com/projects/{s.project}/datasets/{s.dataset}/tables/{name}"
         try:
             _set_overview(catalog, entry, table_overview(name, sch, spec, models))
-            done += 1
+            return True
         except NotFound:
             log(f"  {name}: not in Knowledge Catalog yet (run Task 9 first, or again in a minute)")
+            return False
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        done = sum(pool.map(table, sch["tables"]))
     log(f"  overviews on {done} tables")
 
 
