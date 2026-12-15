@@ -945,7 +945,7 @@ app's.
 
 ### Task 18. Ask the agent for a dashboard
 
-⏱ Task: 8 min · ⚙️ Commands: the designer takes 1:30 to 2:30
+⏱ Task: 8 min · ⚙️ Commands: the designer takes 1 to 3:30 min
 
 Reload the page. The empty chat offers four dashboards to build. Click
 **Returns**, which sends this request:
@@ -953,6 +953,10 @@ Reload the page. The empty chat offers four dashboards to build. Click
 ```
 Build a dashboard about returns: where, which categories and why.
 ```
+
+The clock keeps running while it works, and one step can take more than a minute.
+When the model does not answer, the app tries again by itself. **Stop** ends the
+wait.
 
 **Check:** the chat shows the designer's steps, and then the answer has a
 button **Open the draft**. Click it: the dashboard opens as a new tab marked
