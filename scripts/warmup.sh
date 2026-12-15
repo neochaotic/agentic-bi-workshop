@@ -19,7 +19,7 @@
 #   web         the web app (make web)                            after deps
 #   accounts    the two service accounts of Cloud Run and roles   after apis
 #   deploy      the app on Cloud Run, without the data agent yet  after accounts
-#               (Task 19 adds it with a quick update, no rebuild)
+#               (Task 15 adds it with a quick update, no rebuild)
 #
 # Settings come from ~/mirante.env (Task 1). State and logs: ~/.mirante-warmup.
 

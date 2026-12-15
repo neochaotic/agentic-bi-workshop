@@ -105,8 +105,8 @@ Turn the data agent on with the name `mirante dw agent` created:
 
 ## Deploy on Cloud Run
 
-The `Dockerfile` builds the web app and the backend into one image. Tasks 18
-to 20 of [docs/LAB.md](docs/LAB.md) deploy it with `gcloud run deploy --source .`
+The `Dockerfile` builds the web app and the backend into one image. Tasks 14
+to 16 of [docs/LAB.md](docs/LAB.md) deploy it with `gcloud run deploy --source .`
 as a private service with its own service account, and open it through
 `gcloud run services proxy`. Sessions and drafts live in the instance, so it
 runs with `--max-instances 1`.
