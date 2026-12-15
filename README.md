@@ -79,13 +79,12 @@ online orders delivered to the South in Q3 2026.
 - With the data agent on, the analyst calls the explorer (a single-turn sub-agent, which ADK exposes as a tool)
   only for questions the metrics cannot answer: a single product, order or
   customer, a column that is not a metric. The chat marks those answers
-  *exploratory* and shows the SQL each agent ran. The chat's engine switch can
-  also talk to the explorer directly, to compare the two.
+  *Exploratory* and the ones from the metrics *Official*, and shows the SQL each agent ran.
 - `designer` writes dashboards. Ask the chat for one ("a dashboard about
   returns"); the analyst hands the brief to the designer, which writes YAML that
   only names metrics, checks that every chart compiles (errors name the item,
   like `charts[2].type`, so it fixes them itself) and saves a **draft** in
-  `dashboards/drafts/`. A person opens the draft, then publishes or discards it.
+  `dashboards/drafts/`. A person opens the draft in a tab, then publishes or discards it.
 - Each chat is an ADK session, so the server keeps the conversation.
 - `make adk-web` opens the ADK dev UI with a trace of every model and tool call.
 - `make adk-eval` grades the agents with `adk eval`: the six stories of the

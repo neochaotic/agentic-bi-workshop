@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -176,13 +177,18 @@ def create_app(
                 else "MIRANTE_AGENT_MODEL and a Gemini API key (GEMINI_API_KEY) or Vertex AI (GOOGLE_GENAI_USE_VERTEXAI=true)"
             )
             raise HTTPException(503, f"this agent is off: set {hint}, then restart")
+        start = time.monotonic()
         try:
-            return await agents.ask(  # type: ignore[union-attr]
+            answer = await agents.ask(  # type: ignore[union-attr]
                 body.question, screen_context(catalog, body), f"{body.engine}-{body.session_id}", body.engine
             )
         except Exception as e:  # noqa: BLE001 - report any model failure to the screen
-            log.warning("agent failed: %s", e)
+            log.warning("⚠️ question failed after %.1f s: %s", time.monotonic() - start, str(e)[:300])
             raise HTTPException(502, str(e)) from None
+        log.info(
+            "💬 question answered in %.1f s (%s)", time.monotonic() - start, who_answered(body.engine, answer)
+        )
+        return answer
 
     app.mount("/mcp", mcp_app)
 
@@ -200,6 +206,18 @@ def create_app(
         log.warning("web app not built in %s; serving the API only (run: make web)", web_dir)
 
     return app
+
+
+def who_answered(engine: str, answer: Answer) -> str:
+    """For the terminal line: which agents took part, e.g. "analyst + designer"."""
+    if engine == "bigquery":
+        return "data agent"
+    who = ["analyst"]
+    if answer.delegated:
+        who.append("explorer")
+    if answer.drafts:
+        who.append("designer")
+    return " + ".join(who)
 
 
 def screen_context(catalog: Catalog, b: AskBody) -> str:

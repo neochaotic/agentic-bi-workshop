@@ -41,7 +41,7 @@ def check(text: str, catalog: Catalog, id_: str = "draft") -> tuple[Dashboard | 
     except yaml.YAMLError as e:
         return None, [f"not valid YAML: {e}"]
     if not isinstance(raw, dict):
-        return None, ["the YAML must be a mapping with title, model, filters and charts"]
+        return None, ["the YAML must be a mapping with title, model, filters and charts (or pages)"]
     raw.pop("id", None)
     raw.pop("draft", None)
     try:
@@ -57,12 +57,12 @@ def check(text: str, catalog: Catalog, id_: str = "draft") -> tuple[Dashboard | 
     except ValueError as e:
         return None, [str(e)]
     defaults = {f.dimension: f.default for f in d.filters if f.default}
-    for i, c in enumerate(d.charts):  # with the filters' defaults too, as the page first opens it
+    for c in d.charts:  # with the filters' defaults too, as the page first opens it
         m = catalog.model(c.model)
         try:
             m.compile(c.request(defaults, m))
         except ValueError as e:
-            return None, [f"charts[{i}] with the default filters: {e}"]
+            return None, [f"chart {c.id!r} with the default filters: {e}"]
     return d, []
 
 

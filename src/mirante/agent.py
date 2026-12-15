@@ -7,7 +7,7 @@
   that every chart compiles, and saves them as drafts for a person to publish.
   The analyst calls it when someone asks for a dashboard.
 - `explorer`: talks to the BigQuery data agent through ADK's own DataAgentToolset.
-  The "BigQuery data agent" engine in the chat runs it directly.
+  The API runs it directly with `engine: "bigquery"`; the chat does not.
 
 The tools write what they ran into the session state (`queries`), so every answer
 can show its SQL.
@@ -21,6 +21,7 @@ from importlib.resources import files
 from typing import Any, Literal
 
 from google.adk.agents import LlmAgent
+from google.adk.agents.context_cache_config import ContextCacheConfig
 from google.adk.agents.run_config import RunConfig, ToolThreadPoolConfig
 from google.adk.apps import App
 from google.adk.apps.app import EventsCompactionConfig
@@ -152,7 +153,13 @@ def designer_tools(catalog: Catalog, drafts: Drafts) -> list[FunctionTool]:
     def list_dashboards() -> list[dict[str, Any]]:
         """Lists the dashboards that exist, with their charts, so a new one does not repeat them."""
         return [
-            {"id": d.id, "title": d.title, "draft": d.draft, "charts": [c.title or c.id for c in d.charts]}
+            {
+                "id": d.id,
+                "title": d.title,
+                "draft": d.draft,
+                "pages": [p.title for p in d.pages],
+                "charts": [c.title or c.id for c in d.charts],
+            }
             for d in catalog.dashboards.values()
         ]
 
@@ -234,6 +241,19 @@ def record_data_agent(
         tool_context.state["delegated"] = True
         keys = [sorted(step)[:8] for step in tool_response.get("response") or [] if isinstance(step, dict)]
         log.warning("data agent answer without a generated SQL; step keys: %s", keys)
+
+
+SAMPLE_NOTE = """
+
+# Made-up numbers
+
+This run uses the sample source: every number is invented for a demo and is
+not the real business. Say so in every answer that gives a number, in one
+short line at the start (e.g. "Made-up sample numbers:")."""
+
+
+def sample_note(catalog: Catalog) -> str:
+    return SAMPLE_NOTE if catalog.runner.name == "sample" else ""
 
 
 def _steps_key(callback_context: Any) -> str:
@@ -321,7 +341,7 @@ class Agents:
             name="analyst",
             model=model,
             description="Answers business questions with the official metrics.",
-            instruction=lambda _ctx: PROMPT + "\n\n# Metrics\n\n" + catalog.describe(),
+            instruction=lambda _ctx: PROMPT + sample_note(catalog) + "\n\n# Metrics\n\n" + catalog.describe(),
             tools=semantic_tools(catalog),
             sub_agents=sub_agents,
             before_agent_callback=start_step_count,
@@ -331,7 +351,7 @@ class Agents:
         self._recent: OrderedDict[tuple[str, str], None] = OrderedDict()
         self.runners = {"semantic": self._runner(self._app(APP, self.analyst))}
         if explorer is not None:
-            # the chat's "BigQuery data agent" engine talks to its own explorer, as a root agent
+            # the API's "bigquery" engine talks to its own explorer, as a root agent
             self.explorer = explorer()
             self.runners["bigquery"] = self._runner(self._app(APP + "_explorer", self.explorer))
 
@@ -342,6 +362,9 @@ class Agents:
             name=name,
             root_agent=root,
             events_compaction_config=EventsCompactionConfig(compaction_interval=5, overlap_size=1),
+            # the analyst hands questions to the designer and the explorer: each agent
+            # keeps its own cached prompt (models without explicit caching ignore it)
+            context_cache_config=ContextCacheConfig(),
         )
 
     def _runner(self, app: App) -> Runner:

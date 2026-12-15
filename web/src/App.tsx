@@ -1,7 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import { api, type Chart, type Dashboard, type DashboardRef, type Filters, type Info, type Model } from "./api";
+import { PageTabs, pageFromHash, pageOf } from "./PageTabs";
 import { ChartCard } from "./ChartCard";
 import { Chat } from "./Chat";
+import { morph } from "./morph";
+
+type Show = (update: () => void, id: string) => void;
+
+/** Shows a dashboard and moves the focus to its tab: the button that opened it may be gone or far away. */
+function showTab(update: () => void): HTMLElement {
+  flushSync(update);
+  const tab = document.querySelector<HTMLElement>(".tab[aria-current]")!;
+  tab.focus();
+  return tab;
+}
 
 export function App() {
   const [info, setInfo] = useState<Info | null>(null);
@@ -10,20 +23,29 @@ export function App() {
   const [list, setList] = useState<DashboardRef[]>([]);
   const [filters, setFilters] = useState<Filters>({});
   const [askChart, setAskChart] = useState<Chart | null>(null);
+  const [page, setPage] = useState("");
   const [error, setError] = useState("");
 
-  async function open(id?: string) {
+  async function open(id?: string, show: Show = (update) => update()) {
     const all = await api.dashboards();
-    setList(all);
     if (all.length === 0) throw new Error("No dashboards found in dashboards/");
-    const wanted = id ?? decodeURIComponent(location.hash.slice(1));
+    const [wanted, wantedPage] = id ? [id, ""] : pageFromHash(location.hash);
     const d = await api.dashboard(all.some((x) => x.id === wanted) ? wanted : all[0].id);
-    history.replaceState(null, "", `#${d.id}`); // a link to the page opens this dashboard
-    setDash(d);
-    setAskChart(null);
-    setFilters(Object.fromEntries(d.filters.map((f) => [f.dimension, f.default ?? []])));
+    const p = pageOf(d, d.id === wanted ? wantedPage : "");
+    history.replaceState(null, "", `#${d.id}${p ? `/${p}` : ""}`); // a link to the page opens this dashboard and tab
+    show(() => {
+      setList(all);
+      setDash(d);
+      setPage(p);
+      setAskChart(null);
+      setFilters(Object.fromEntries(d.filters.map((f) => [f.dimension, f.default ?? []])));
+    }, d.id);
   }
-  const openOrFail = (id?: string) => open(id).catch((e: Error) => setError(e.message));
+  const openOrFail = (id?: string, show?: Show) => open(id, show).catch((e: Error) => setError(e.message));
+
+  // The button in the chat turns into the dashboard's tab, unless the draft is gone and another one opened.
+  const openDraft = (id: string, from: HTMLElement) =>
+    openOrFail(id, (update, shown) => void (shown === id ? morph(from, () => showTab(update)) : showTab(update)));
 
   useEffect(() => {
     Promise.all([api.info(), api.model()])
@@ -39,7 +61,7 @@ export function App() {
     if (!dash) return;
     try {
       await (action === "publish" ? api.publish(dash.id) : api.discard(dash.id));
-      await open(action === "publish" ? dash.id : undefined);
+      await open(action === "publish" ? dash.id : undefined, showTab);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -59,14 +81,22 @@ export function App() {
           <span className="brand-name">Mirante BI</span>
           <span className="badge">workshop</span>
         </div>
-        <label className="picker">
-          <span className="sr-only">Dashboard</span>
-          <select value={dash.id} onChange={(e) => void openOrFail(e.target.value)}>
-            {list.map((d) => <option key={d.id} value={d.id}>{d.title}{d.draft ? " (draft)" : ""}</option>)}
-          </select>
-        </label>
+        <nav className="tabs" aria-label="Dashboards">
+          {list.map((d) => (
+            <button key={d.id} className="tab" aria-current={d.id === dash.id ? "page" : undefined} onClick={() => void openOrFail(d.id)}>
+              <span className="tab-title">{d.title}</span>
+              {d.draft && <> <span className="tab-draft">Draft</span></>}
+            </button>
+          ))}
+        </nav>
         <span className="source">data: {info.source}</span>
       </header>
+      {info.source === "sample" && (
+        <div className="sample-bar" role="note">
+          <strong>Made-up numbers.</strong> This run uses the sample source, not BigQuery: every number here is
+          invented, so the app works without a cloud account. Do not quote them.
+        </div>
+      )}
       <div className="layout">
         <main className="main">
           {dash.draft && (
@@ -85,14 +115,18 @@ export function App() {
             </div>
             <FilterBar dash={dash} model={model} filters={filters} onChange={setFilters} />
           </div>
-          <div className="grid">
-            {dash.charts.map((c) => (
+          <PageTabs dash={dash} page={page} onChange={(p) => {
+            setPage(p);
+            history.replaceState(null, "", `#${dash.id}/${p}`);
+          }} />
+          <div className="grid" role={dash.pages?.length ? "tabpanel" : undefined} id={dash.pages?.length ? "page-panel" : undefined}>
+            {(dash.pages?.find((p) => p.id === page)?.charts ?? dash.charts).map((c) => (
               <ChartCard key={c.id} dashboard={dash.id} chart={c} model={model} filters={filters}
-                onAsk={info.agent || info.data_agent ? setAskChart : undefined} />
+                onAsk={info.agent ? setAskChart : undefined} />
             ))}
           </div>
         </main>
-        <Chat info={info} questions={model.questions} dashboard={dash.id} filters={filters} chart={askChart} onClearChart={() => setAskChart(null)} onOpenDashboard={(id) => void openOrFail(id)} />
+        <Chat info={info} questions={model.questions} dashboard={dash.id} filters={filters} chart={askChart} onClearChart={() => setAskChart(null)} onOpenDashboard={(id, from) => void openDraft(id, from)} />
       </div>
     </>
   );

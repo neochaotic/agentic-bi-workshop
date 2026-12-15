@@ -11,6 +11,7 @@ Environment:
     MIRANTE_DATASET       BigQuery dataset of the warehouse (default workshop_dw)
     MIRANTE_AGENT_MODEL   Gemini model id; the agent is off when empty
     MIRANTE_DATA_AGENT    projects/P/locations/global/dataAgents/ID, printed by `mirante dw agent`
+    MIRANTE_DEBUG         set to 1 to see the ADK, HTTP and uvicorn logs (quiet by default)
     GEMINI_API_KEY        or GOOGLE_GENAI_USE_VERTEXAI=true + GOOGLE_CLOUD_LOCATION
 """
 
@@ -18,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import sys
 
 from .catalog import Catalog, load_models
 from .dashboard import load_dir
@@ -70,22 +70,18 @@ def main() -> None:
         build_mcp(cat).run("stdio")
         return
 
-    import uvicorn
-
+    from . import console
     from .agent import Agents
     from .app import create_app
     from .designer import Drafts
 
+    console.setup_logging()
     drafts = Drafts(cat, a.dashboards, os.path.join(a.dashboards, "drafts"))
     drafts.load()
     model = os.getenv("MIRANTE_AGENT_MODEL")
     agents = Agents(model, cat, os.getenv("MIRANTE_DATA_AGENT"), drafts=drafts) if model else None
-    print(
-        f"Mirante BI on http://{a.host}:{a.port}  source={cat.runner.name}  agent={model or 'off'}"
-        f"  data_agent={'on' if agents and agents.data_agent else 'off'}",
-        file=sys.stderr,
-    )
-    uvicorn.run(create_app(cat, agents, a.web or None, drafts), host=a.host, port=a.port)
+    message = console.banner(a.host, a.port, cat.runner.name, model or "", bool(agents and agents.data_agent))
+    console.serve(create_app(cat, agents, a.web or None, drafts), a.host, a.port, message)
 
 
 if __name__ == "__main__":

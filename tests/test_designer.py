@@ -115,3 +115,30 @@ charts:
 """
     d, errors = check(text, catalog)
     assert d is None and "default filters" in errors[0] and "whole numbers" in errors[0]
+
+
+def test_check_accepts_pages(catalog):
+    paged = """
+title: Returns
+model: sales
+pages:
+  - title: Overview
+    charts:
+      - {id: headline, type: kpi, metrics: [return_rate]}
+  - title: Which categories
+    charts:
+      - {id: by_category, type: bar, metrics: [return_rate], dimensions: [category]}
+      - {id: by_category, type: bar, metrics: [return_rate], dimensions: [category]}
+"""
+    d, errors = check(paged, catalog)
+    assert d is None and "unique" in errors[0]  # chart ids are unique across pages
+    d, errors = check(
+        paged.replace(
+            "id: by_category, type: bar, metrics: [return_rate], dimensions: [category]}\n",
+            "id: other, type: kpi, metrics: [refunds]}\n",
+            1,
+        ),
+        catalog,
+    )
+    assert errors == [] and [p.id for p in d.pages] == ["overview", "which_categories"]
+    assert len(d.charts) == 3

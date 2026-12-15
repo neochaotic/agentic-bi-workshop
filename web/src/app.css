@@ -66,21 +66,23 @@ td.num { font-family: var(--font-mono); }
 .bubble { max-width: 92%; padding: 10px 12px; border-radius: 12px; display: flex; flex-direction: column; gap: 8px; white-space: pre-wrap; }
 .bubble.user { align-self: flex-end; background: var(--brand); color: var(--on-brand); border-bottom-right-radius: 2px; }
 .bubble.model { align-self: flex-start; background: var(--surface-alt); border-bottom-left-radius: 2px; }
+.bubble > .badge { align-self: flex-start; }
 .bubble.error { color: var(--bad); }
 .provenance { display: flex; flex-direction: column; gap: 6px; font-size: 12px; white-space: normal; }
 .tags { display: flex; gap: 6px; flex-wrap: wrap; }
 .tag { background: var(--tag-bg); color: var(--tag-text); border-radius: 6px; padding: 2px 6px; }
-.tag.explore { background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; font-size: 11px; }
 details summary { color: var(--brand); font-weight: 600; cursor: pointer; }
 .suggestions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; }
 .ask { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
 .ask input { flex: 1; min-width: 0; font: inherit; padding: 11px 12px; border: 1px solid var(--border-strong); border-radius: 10px; color: var(--text); background: var(--surface); }
-.engines { display: flex; gap: 4px; padding: 10px 16px 0; }
-.seg { flex: 1; font-size: 12px; padding: 7px 8px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-muted); border-radius: 8px; }
-.seg.on { background: var(--brand); color: var(--on-brand); border-color: var(--brand); font-weight: 600; }
-.who { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; }
 
-.picker select { background: var(--header-chip); color: var(--header-text); border: 0; border-radius: 8px; padding: 6px 10px; font: inherit; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: min(100%, 240px); }
+.tab { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 12px; color: var(--header-muted); background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 8px 8px 0 0; }
+.tab[aria-current] { color: var(--header-text); background: var(--header-chip); border-bottom-color: var(--accent); }
+.tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-draft { color: var(--on-accent); background: var(--accent); border-radius: 6px; padding: 0 6px; font-size: 11px; font-weight: 600; }
+/* a draft's button in the chat turns into its tab, see morph.ts */
+::view-transition-group(*) { animation-duration: 0.35s; }
 .draft-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; background: color-mix(in srgb, var(--accent) 18%, transparent); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; }
 .draft-actions { display: flex; gap: 10px; align-items: center; }
 .draft-link { margin-top: 8px; }
@@ -111,3 +113,13 @@ details summary { color: var(--brand); font-weight: 600; cursor: pointer; }
 .queries.wide .sql { white-space: pre; max-height: 420px; font-size: 13px; }
 
 .verified-note { margin: 0; padding: 4px 12px 0; }
+
+/* Made-up numbers: shown on every page while the app runs on the sample source. */
+.sample-bar { background: var(--tag-bg); color: var(--tag-text); border-bottom: 1px solid var(--accent); padding: 8px 28px; font-size: 13px; }
+
+/* The dashboard's pages, as tabs under the title. */
+.page-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border-strong); margin-bottom: -8px; }
+.page-tab { display: inline-flex; align-items: center; gap: 8px; background: none; border: none; border-bottom: 3px solid transparent; color: var(--text-muted); padding: 8px 14px; font-weight: 600; margin-bottom: -1px; }
+.page-tab:hover { color: var(--text); }
+.page-tab.on { color: var(--brand); border-bottom-color: var(--accent); }
+.page-count { font-size: 11px; font-weight: 500; background: var(--surface-alt); color: var(--text-muted); border-radius: 999px; padding: 1px 7px; }

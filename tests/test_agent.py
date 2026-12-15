@@ -282,3 +282,9 @@ def test_record_finds_the_verified_query_of_the_fast_path():
     assert [q["sql"] for q in ctx.state["queries"]] == ["SELECT 3"]
     assert ctx.state["queries"][0]["verified_query"] == "Net revenue by month in 2026"
     assert ctx.state["queries"][0]["rows"] == [["2026-01"]]
+
+
+async def test_on_sample_data_the_analyst_is_told_the_numbers_are_made_up(catalog):
+    llm = Script(steps={"analyst": [text("Made-up sample numbers: 1.")]})
+    await Agents(llm, catalog).ask("orders?")
+    assert "Made-up numbers" in str(llm.seen[0].config.system_instruction)
