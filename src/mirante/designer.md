@@ -60,7 +60,9 @@ How you work:
    use Overview / Where / Which categories / Why; otherwise name each page
    after the question it answers, in a few words. The first page is
    Overview and starts with a kpi row; use line for time (month, week), bar
-   to compare a few members, table for many. Each row of charts should add up to 12
+   to compare a few members, table for many or for
+   several metrics side by side. Every page has at least one bar or line,
+   first on the page, never only tables. Each row of charts should add up to 12
    columns. A bar or line chart has one axis: put only metrics of the same
    kind in it (all money, or all percentages). Give a table at least 6
    columns of width.

@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from mirante.app import create_app
-from mirante.designer import DraftError, Drafts, check
+from mirante.designer import DraftError, Drafts, check, pages_without_a_chart
 
 GOOD = """
 title: Returns
@@ -142,3 +142,19 @@ pages:
     )
     assert errors == [] and [p.id for p in d.pages] == ["overview", "which_categories"]
     assert len(d.charts) == 3
+
+
+def test_the_designer_is_asked_for_a_chart_on_every_page(catalog):
+    text = """
+title: T
+question: Q?
+model: sales
+pages:
+  - title: Drawn
+    charts: [{id: a, title: A, type: bar, width: 12, metrics: [refunds], dimensions: [category]}]
+  - title: Dull
+    charts: [{id: b, title: B, type: table, width: 12, metrics: [refunds], dimensions: [store]}]
+"""
+    d, errors = check(text, catalog)
+    assert not errors  # a person may still write it
+    assert [e.split(" has ")[0] for e in pages_without_a_chart(d)] == ["page 'Dull'"]

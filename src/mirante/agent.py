@@ -35,7 +35,7 @@ from google.genai import types
 from pydantic import BaseModel, ValidationError
 
 from .catalog import Catalog, QueryResult
-from .designer import Drafts, check
+from .designer import Drafts, check, pages_without_a_chart
 from .knowledge import Knowledge
 from .progress import Progress
 from .semantic import Request, RequestError
@@ -159,7 +159,8 @@ def designer_tools(catalog: Catalog, drafts: Drafts) -> list[FunctionTool]:
             ok, or errors that name the item, like charts[2].type.
         """
         d, errors = check(dashboard_yaml, catalog)
-        return {"errors": errors} if d is None else {"ok": True, "charts": [c.id for c in d.charts]}
+        errors = errors or pages_without_a_chart(d)
+        return {"errors": errors} if errors else {"ok": True, "charts": [c.id for c in d.charts]}
 
     def save_draft(dashboard_id: str, dashboard_yaml: str, tool_context: ToolContext) -> dict[str, Any]:
         """Saves a checked dashboard as a draft. A person reviews and publishes it.

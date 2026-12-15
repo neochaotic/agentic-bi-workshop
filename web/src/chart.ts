@@ -17,11 +17,11 @@ export function themeColors(el: Element = document.documentElement) {
 
 export type Colors = ReturnType<typeof themeColors>;
 
-/** Drops the rows without a member and without a number: a sale that was not returned
+/** Drops the rows that miss a member and without a number: a sale that was not returned
  * has no return reason and no refund, so it says nothing in "refunds by reason". */
 export function tidy(res: QueryResult, dimensions: number): QueryResult {
   if (!dimensions) return res;
-  const rows = res.rows.filter((r) => r.slice(0, dimensions).some((v) => v !== null) || r.slice(dimensions).some((v) => !!v));
+  const rows = res.rows.filter((r) => r.slice(0, dimensions).every((v) => v !== null) || r.slice(dimensions).some((v) => !!v));
   return rows.length === res.rows.length ? res : { ...res, rows };
 }
 
