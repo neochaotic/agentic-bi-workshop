@@ -449,10 +449,42 @@ def _set_aspects(catalog, entry: str, aspects: dict[str, dict]) -> None:
     )
 
 
+def _set_when_registered(catalog, jobs: list[tuple[str, dict]], wait: float = 900, pause: float = 15) -> None:
+    """Writes the aspects of every entry. A new glossary and its terms take minutes to
+    show up as catalog entries, and until then the API answers 403 "or it may not exist"
+    or 404: try those again, and say so, instead of failing."""
+    from google.api_core.exceptions import NotFound, PermissionDenied
+
+    def missing(job: tuple[str, dict]) -> Exception | None:
+        try:
+            _set_aspects(catalog, *job)
+            return None
+        except (NotFound, PermissionDenied) as e:
+            return e
+
+    end = time.monotonic() + wait
+    while True:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            errors = list(pool.map(missing, jobs))
+        left = [(j, e) for j, e in zip(jobs, errors, strict=True) if e]
+        if not left:
+            return
+        if time.monotonic() >= end:
+            raise SystemExit(
+                f"Knowledge Catalog still does not show {len(left)} of the new entries. "
+                f"Run this command again in a few minutes. Last answer: {left[0][1]}"
+            )
+        log(
+            f"  waiting for Knowledge Catalog to register {len(left)} new entries (it can take 5 minutes or more)"
+        )
+        jobs = [j for j, _ in left]
+        time.sleep(pause)
+
+
 def write_overviews(s: Settings, number: str, gname: str, spec: dict) -> None:
     """Overviews on the glossary, its categories, its terms and the warehouse tables,
     the owner of each term and the calculation rule of the metrics."""
-    from google.api_core.exceptions import AlreadyExists, NotFound
+    from google.api_core.exceptions import AlreadyExists, NotFound, PermissionDenied
     from google.cloud import dataplex_v1 as dp
 
     catalog = dp.CatalogServiceClient()
@@ -482,8 +514,7 @@ def write_overviews(s: Settings, number: str, gname: str, spec: dict) -> None:
             aspects[f"{number}.global.{RULE_TYPE_ID}"] = {"metrics": rule}
             ruled += 1
         jobs.append((f"{terms_group}/{gname}/terms/{tid}", aspects))
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        list(pool.map(lambda j: _set_aspects(catalog, *j), jobs))
+    _set_when_registered(catalog, jobs)
     log(f"  overviews on the glossary, {len(spec['categories'])} categories and {len(spec['terms'])} terms")
     log(f"  calculation rules on {ruled} terms, an owner on every term")
 
@@ -495,7 +526,7 @@ def write_overviews(s: Settings, number: str, gname: str, spec: dict) -> None:
         try:
             _set_aspects(catalog, entry, overview(table_overview(name, sch, spec, models)))
             return True
-        except NotFound:
+        except NotFound, PermissionDenied:  # 403 "or it may not exist" is also a missing entry
             log(f"  {name}: not in Knowledge Catalog yet (run Task 9 first, or again in a minute)")
             return False
 

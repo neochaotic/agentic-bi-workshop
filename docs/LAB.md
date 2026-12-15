@@ -92,7 +92,7 @@ within their free tiers for a lab. Part 8 deletes it all.
 | 1. Project | 1 to 5 | 8 min | 0 to 8 | started in Task 3: APIs, packages and web app ready in under 1 min; then the service accounts |
 | 2. Code | 6 to 8 | 8 min | 8 to 16 | the deploy runs (about 3 min) |
 | 3. Warehouse | 9 to 10 | 6 min | 16 to 22 | done; the warehouse build runs 1:10 |
-| 4. Knowledge | 11 to 13 | 6 min | 22 to 28 | glossary 1:10, data agent 10 s |
+| 4. Knowledge | 11 to 13 | 6 min | 22 to 28 | glossary 1:10 (up to 7 min in a new project), data agent 10 s |
 | 5. Cloud Run | 14 to 16 | 8 min | 28 to 36 | only a 20 s update: the warm-up deployed already |
 | 6. Agents | 17 to 18 | 28 min | 36 to 64 | each answer 15 to 60 s; the longest part, keep time here |
 | 7. Under the hood | 19 | 6 min | 64 to 70 | |
@@ -110,7 +110,7 @@ within their free tiers for a lab. Part 8 deletes it all.
 | 9 | build the warehouse | 1:10 |
 | 9, 11, 12 | `dw status` | 0:02 |
 | 10 | look at the warehouse | 0:07 |
-| 11 | glossary | 1:10 |
+| 11 | glossary | 1:10; up to about 7:00 in a new project |
 | 12 | data agent | 0:10 |
 | 12 | 🔹 data profile | 2:00 |
 | 13 | cost | 0:03 |
@@ -529,7 +529,7 @@ table and column, from `warehouse/schema.yaml`.
 
 ### Task 11. Create the business glossary in Knowledge Catalog
 
-⏱ Task: 3 min · ⚙️ Commands: 1:10
+⏱ Task: 3 min · ⚙️ Commands: 1:10, or up to about 7 min in a new project
 
 ▶ **Run**
 
@@ -538,6 +538,10 @@ source ~/mirante.env
 cd ~/agentic-bi-workshop
 uv run mirante dw glossary
 ```
+
+In a new project, Knowledge Catalog can take some minutes to register the new
+glossary. The command then repeats `waiting for Knowledge Catalog to register
+... new entries` and goes on by itself: leave it running.
 
 It prints `22 terms in 4 categories`, `linked terms to columns` (`27 new
 links` the first time), `linked related terms` (`21 new links` the first
