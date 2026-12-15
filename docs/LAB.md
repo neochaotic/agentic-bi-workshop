@@ -74,28 +74,33 @@ you know it has not hung.
    ```bash
    gcloud projects create your-project-id
    gcloud billing projects link your-project-id --billing-account=your-billing-account-id
+   gcloud config set project your-project-id
    ```
 
-4. Save your settings. In the first line, replace `your-project-id` with
-   your project id (letters, digits and hyphens, like `bi-lab-ana-123`), then
-   run the block:
+4. Pick your project in the project picker at the top of the console (the
+   Cloud Shell prompt then shows it in parentheses, like
+   `(bi-lab-ana-123)`). Save your settings: the block reads the project
+   Cloud Shell is using, so you paste it as it is.
 
 ```bash
-PROJECT_ID=your-project-id
+PROJECT_ID=$(gcloud config get-value project 2>/dev/null)
+if [ -z "$PROJECT_ID" ]; then
+  echo "No project selected: pick one at the top of the console, reopen Cloud Shell and run this block again."
+else
 cat > ~/mirante.env <<EOF
 export PROJECT_ID=$PROJECT_ID
 export GOOGLE_CLOUD_PROJECT=$PROJECT_ID
 export MIRANTE_DATASET=workshop_dw
 EOF
 source ~/mirante.env
-gcloud config set project "$PROJECT_ID"
 gcloud projects describe "$PROJECT_ID" --format='value(projectId,lifecycleState)'
+fi
 ```
 
-**Check:** the last line prints your project id and `ACTIVE`. If it says
-`your-project-id` was not found, you did not change the first line. If it says the
-project does not exist or you lack permission, the id is wrong or belongs to
-another account: run the block again with the right id.
+**Check:** the last line prints your project id and `ACTIVE`. If it is not
+the project you want, or it says the project does not exist or you lack
+permission, set the right one with `gcloud config set project your-project-id`
+(your id in place of `your-project-id`) and run the block again.
 
 `~/mirante.env` keeps your settings. Cloud Shell disconnects after about an
 hour without use and forgets variables when it restarts; your home folder
