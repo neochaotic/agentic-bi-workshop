@@ -141,3 +141,13 @@ def test_metric_terms_carry_their_calculation_rule():
         rule = dw.calculation_rule(t, models)
         assert bool(rule) or t["kind"] != "metric", tid
         assert all(r["formula"] and r["unit"] for r in rule), tid
+
+
+def test_glossary_examples_do_not_give_away_the_stories():
+    # the planted stories are found in 2026 (Task 15); return rates by category show one too
+    for tid, t in dw.glossary()["terms"].items():
+        ex = t.get("example")
+        if ex and ex["filters"].get("year") != ["2025"]:
+            assert set(ex["dimensions"]) <= {"channel", "loyalty_tier"} and ex["model"] == "sales", tid
+        if ex and "return_rate" in ex["metrics"]:
+            assert "category" not in ex["dimensions"], tid

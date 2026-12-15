@@ -11,6 +11,7 @@
 #   notes        how to read it, and the mistakes to avoid
 #   example      a question and the semantic-layer request that answers it; the
 #                overview shows the SQL the semantic layer compiles for it
+#                (no spoilers: students look for the stories of 2026 in Task 15)
 #   links        the columns that hold it (term -> column links in Knowledge Catalog)
 #   related      other terms (related-term links)
 glossary:
@@ -63,7 +64,7 @@ terms:
     description: Net revenue minus the cost of the goods sold. Gross margin % is gross margin divided by net revenue.
     synonyms: [margin, margem, margem bruta, lucro bruto]
     semantic: [sales.gross_margin, sales.gross_margin_pct]
-    notes: A deep promotion can raise revenue and still make the margin negative; look at both.
+    notes: Read it together with net revenue; one can rise while the other falls.
     example:
       question: Gross margin % by category in 2025
       model: sales
@@ -82,11 +83,11 @@ terms:
     semantic: [sales.discount_rate, sales.discount_amount]
     notes: Weighted by money, not by line. A 25% promotion used on half of the lines gives a discount rate near 12.5%.
     example:
-      question: Discount rate by month in 2026
+      question: Discount rate by month in 2025
       model: sales
       metrics: [discount_rate]
       dimensions: [month]
-      filters: {year: ["2026"]}
+      filters: {year: ["2025"]}
     links: [fct_sales.discount_amount, dim_promotion.discount_pct]
     related: [promotion, gross-margin]
   average-ticket:
@@ -130,12 +131,11 @@ terms:
     semantic: [sales.return_rate, sales.returned_units]
     notes: Returns come 2 to 22 days after the sale, so the last three weeks of data still have few returns; leave them out when comparing periods.
     example:
-      question: Return rate by category and channel in 2025
+      question: Return rate and returned units by month in 2025
       model: sales
-      metrics: [return_rate]
-      dimensions: [category, channel]
+      metrics: [return_rate, returned_units]
+      dimensions: [month]
       filters: {year: ["2025"]}
-      order_by: -return_rate
     links: [fct_sales.returned_quantity, fct_sales.quantity]
     related: [refund, return-reason]
   omnichannel:
@@ -157,12 +157,11 @@ terms:
     semantic: [inventory.stockout_rate, inventory.stockout_days]
     notes: Only the top sellers of the physical stores are tracked; there is no stock data for online channels.
     example:
-      question: Stockout rate by store region in 2026
+      question: Stockout rate by month in 2025
       model: inventory
       metrics: [stockout_rate]
-      dimensions: [region]
-      filters: {year: ["2026"]}
-      order_by: -stockout_rate
+      dimensions: [month]
+      filters: {year: ["2025"]}
     links: [fct_inventory_weekly.stockout_days]
     related: [top-seller]
   nps:
@@ -174,10 +173,11 @@ terms:
     semantic: [nps.nps, nps.responses]
     notes: Always show the number of responses with it; an NPS from a few dozen answers moves a lot by chance.
     example:
-      question: NPS by quarter
+      question: NPS by quarter in 2025
       model: nps
       metrics: [nps, responses]
       dimensions: [quarter]
+      filters: {year: ["2025"]}
     links: [fct_nps.score]
     related: [detractor, nps-topic, customer-region]
   loyalty-tier:
@@ -231,10 +231,10 @@ terms:
     values: [Wrong size, Defective, Changed mind]
     notes: Only returned lines have a reason, so compare reasons by returned units, never by return rate.
     example:
-      question: Returned units by return reason and category in 2025
+      question: Returned units and refunds by return reason in 2025
       model: sales
-      metrics: [returned_units]
-      dimensions: [return_reason, category]
+      metrics: [returned_units, refunds]
+      dimensions: [return_reason]
       filters: {year: ["2025"]}
       order_by: -returned_units
     links: [fct_sales.return_reason]
@@ -258,11 +258,11 @@ terms:
     semantic: [sales.promotion]
     notes: A line can use at most one promotion; lines without one show as No promotion.
     example:
-      question: Net revenue and gross margin % by promotion in 2026
+      question: Net revenue and discount rate by promotion in 2025
       model: sales
-      metrics: [net_revenue, gross_margin_pct]
+      metrics: [net_revenue, discount_rate]
       dimensions: [promotion]
-      filters: {year: ["2026"]}
+      filters: {year: ["2025"]}
       order_by: -net_revenue
     links: [dim_promotion.promotion_name]
     related: [discount-rate, season-event]
@@ -287,12 +287,12 @@ terms:
     values: [Southeast, South, Northeast, Center-West, North]
     notes: Use it for delivery questions. Anonymous store purchases have no customer region.
     example:
-      question: NPS of online orders by customer region in 2026
-      model: nps
-      metrics: [nps, responses]
+      question: Customers and net revenue by customer region in 2025
+      model: sales
+      metrics: [customers, net_revenue]
       dimensions: [customer_region]
-      filters: {channel: [Website, App], year: ["2026"]}
-      order_by: nps
+      filters: {year: ["2025"]}
+      order_by: -net_revenue
     links: [dim_customer.region]
     related: [store-region, nps]
   detractor:
@@ -303,11 +303,11 @@ terms:
     synonyms: [detrator, promotor, neutro, passivo]
     semantic: [nps.detractor_share]
     example:
-      question: Detractor share by NPS topic in 2026
+      question: Detractor share by channel in 2025
       model: nps
       metrics: [detractor_share, responses]
-      dimensions: [topic]
-      filters: {year: ["2026"]}
+      dimensions: [channel]
+      filters: {year: ["2025"]}
       order_by: -detractor_share
     links: [fct_nps.score]
     related: [nps, nps-topic]
