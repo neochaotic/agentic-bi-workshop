@@ -236,6 +236,11 @@ case "${1:-status}" in
         echo "no PROJECT_ID: run Task 1 first"
         exit 1
       fi
+      # the steps that are done belong to one project: a new project starts afresh
+      if [ "$(cat "$STATE/project" 2>/dev/null)" != "$PROJECT_ID" ]; then
+        rm -f "$STATE"/*.done "$STATE"/*.failed "$STATE"/*.blocked "$STATE"/*.running
+        echo "$PROJECT_ID" >"$STATE/project"
+      fi
       nohup setsid bash "$0" run >"$STATE/warmup.log" 2>&1 </dev/null &
       sleep 1
       echo "warm-up started in the background"
