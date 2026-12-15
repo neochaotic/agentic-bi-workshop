@@ -48,17 +48,30 @@ shows the BigQuery jobs instead. Traces take a minute or two to appear.
 
 The `explorer` only
 wraps the BigQuery data agent from [Task 12](LAB.md#task-12-create-the-bigquery-data-agent): no semantic layer, no drafts. As its
-own small agent it goes to Agent Runtime as is. For example, in
-`challenge/explorer/agent.py` (with an empty `__init__.py` that does
-`from . import agent` and a `requirements.txt` with `google-adk`):
+own small agent it goes to Agent Runtime as is. The data agent stays where it is.
 
-```python
+Create the folder and its small files:
+
+```bash
+source ~/mirante.env
+cd ~/agentic-bi-workshop
+mkdir -p challenge/explorer
+echo "from . import agent" > challenge/explorer/__init__.py
+echo "google-adk" > challenge/explorer/requirements.txt
+printf 'GOOGLE_GENAI_USE_VERTEXAI=true\nMIRANTE_DATA_AGENT=%s\n' "$MIRANTE_DATA_AGENT" > challenge/explorer/.env
+```
+
+Create the agent:
+
+```bash
+cat > ~/agentic-bi-workshop/challenge/explorer/agent.py <<'PY'
 import os
 
 import google.auth
 from google.adk.agents import LlmAgent
 from google.adk.tools.data_agent import DataAgentCredentialsConfig, DataAgentToolset
 
+os.environ["GOOGLE_CLOUD_LOCATION"] = "global"  # where the Gemini model is served
 creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
 DATA_AGENT = os.environ["MIRANTE_DATA_AGENT"]  # in ~/mirante.env since Task 12
 
@@ -73,13 +86,22 @@ root_agent = LlmAgent(
         )
     ],
 )
+PY
 ```
 
-Put `MIRANTE_DATA_AGENT=...` in a `.env` file in the same folder, and publish
-it the way `scripts/agent_runtime.sh` does (`adk deploy agent_engine` with
-`--service_account="$RUN_SA"`),
-then ask it in the playground: `Which product categories do App customers buy
-together most often?`
+Publish it. ⏱ ⚙️ Commands: about 5 min.
+
+```bash
+source ~/mirante.env
+cd ~/agentic-bi-workshop/challenge
+uv run --with "google-cloud-agentplatform>=2.2" adk deploy agent_engine \
+  --project="$PROJECT_ID" --region="$REGION" --service_account="$RUN_SA" \
+  --display_name="Explorer (data agent)" --update_if_exists explorer
+```
+
+**Check:** it says `Deployed to Agent Platform`. Open it and ask in the playground:
+`Which product categories do App customers buy together most often?`
+The answer can take up to 2 min.
 
 ## 3. The whole move
 
