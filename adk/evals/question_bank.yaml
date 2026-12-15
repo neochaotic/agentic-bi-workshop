@@ -28,7 +28,7 @@
   expect: Revenue up, margin negative in August 2026.
 - kind: why
   question: Is Fashion returned more online than in stores?
-  expect: Yes, about 19% online against about 6% in stores.
+  expect: Yes, about 18% online against about 6% in stores.
 - kind: why
   question: O que está em falta nas lojas de Recife?
   expect: Electronics, from June 2026; answers in Portuguese.
@@ -82,7 +82,7 @@
 - kind: exploration
   question: Do customers who bought with a promotion return more than those who paid full price?
   then: ["Break it down by category"]
-  expect: About the same; a good answer says there is no real difference instead of forcing an insight, and notes that the category and channel mix explain the gaps.
+  expect: About the same; a good answer says there is no real difference instead of forcing an insight, notes that the category and channel mix explain the gaps, and leaves out the last weeks of the data, whose returns are not in yet.
 - kind: exploration
   question: How long do new stores take to reach the sales of the older ones?
   expect: Uses opened_date to show the ramp-up over the first months; exploratory.

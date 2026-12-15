@@ -23,11 +23,10 @@ def ask(client: httpx.Client, question: str, session: str, engine: str, context:
     t0 = time.monotonic()
     body = {"question": question, "session_id": session, "engine": engine, "dashboard": "", "filters": {}}
     body.update(context)  # dashboard, chart and filters, as if asked from a chart
-    r = client.post(
-        "/api/ask",
-        json=body,
-        headers={"X-Mirante": "1"},
-    )
+    try:
+        r = client.post("/api/ask", json=body, headers={"X-Mirante": "1"})
+    except httpx.HTTPError as e:  # a timeout or a dropped connection: note it and go on
+        return {"text": f"no answer: {type(e).__name__}", "queries": []}, time.monotonic() - t0
     took = time.monotonic() - t0
     body = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
     if r.status_code != 200:
@@ -68,6 +67,7 @@ def main() -> None:
                     lines += [f"Drafts: {', '.join(body['drafts'])}", ""]
                 print(f"{i:>2} {took:5.0f}s {tag:<11} {question[:70]}")
             lines += [f"**Expect:** {item['expect']}", ""]
+            Path(args.out).write_text("\n".join(lines))  # keep what we have, question by question
     Path(args.out).write_text("\n".join(lines))
     print(f"report: {args.out}")
 

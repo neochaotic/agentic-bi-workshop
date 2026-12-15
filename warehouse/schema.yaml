@@ -92,7 +92,7 @@ tables:
       discount_amount: Discount given on the line.
       net_amount: Amount charged, gross_amount minus discount_amount.
       cost_amount: Cost of the units sold.
-      returned_quantity: Units later returned; 0 when nothing was returned.
+      returned_quantity: "Units later returned; 0 when nothing was returned. Returns come 2 to 22 days after the sale, so sales of the last three weeks of the data (from about 2026-11-09) still have few returns: leave them out when comparing return rates."
       refund_amount: Amount refunded for the returned units.
       return_reason: Wrong size, Defective or Changed mind; null when not returned.
       return_date: Day of the return; null when not returned.

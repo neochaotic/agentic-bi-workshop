@@ -354,6 +354,10 @@ def agent_instruction(catalog) -> str:
                 "are delivered. For delivery or online questions, group by the customer's region."
             },
             {
+                "text": "Returns arrive 2 to 22 days after a sale, so sales from about 2026-11-09 on still "
+                "have few returns: leave them out, or say so, when you compare return rates."
+            },
+            {
                 "text": "Physical stores have store_id >= 100. 2026 has data only until November: "
                 "compare it with January to November of 2025."
             },

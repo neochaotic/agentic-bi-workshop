@@ -15,6 +15,7 @@ can show its SQL.
 
 from __future__ import annotations
 
+import logging
 from collections import OrderedDict
 from importlib.resources import files
 from typing import Any, Literal
@@ -34,6 +35,7 @@ from .catalog import Catalog, QueryResult
 from .designer import Drafts, check
 from .semantic import Request, RequestError
 
+log = logging.getLogger("mirante")
 PROMPT = files("mirante").joinpath("prompt.md").read_text()
 EXPLORER_PROMPT = files("mirante").joinpath("explorer.md").read_text()
 DESIGNER_PROMPT = files("mirante").joinpath("designer.md").read_text()
@@ -215,6 +217,8 @@ def record_data_agent(
         _record(tool_context, res, delegated=True)
     if not queries:  # still exploratory, even when the agent shows no SQL
         tool_context.state["delegated"] = True
+        keys = [sorted(step)[:8] for step in tool_response.get("response") or [] if isinstance(step, dict)]
+        log.warning("data agent answer without a generated SQL; step keys: %s", keys)
 
 
 def _steps_key(callback_context: Any) -> str:

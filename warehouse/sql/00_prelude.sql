@@ -11,6 +11,8 @@ CREATE TEMP FUNCTION skewed(key STRING, n INT64, power FLOAT64) AS (CAST(FLOOR(P
 -- tier leans on that: frequent buyers climb to Gold and Platinum.
 CREATE TEMP FUNCTION loyalty_tier(id INT64) AS (
   CASE WHEN id IS NULL THEN NULL
+       -- the heaviest buyers (the lowest ids) are the program's top tiers
+       WHEN id <= 400 THEN 'Platinum' WHEN id <= 2000 THEN 'Gold'
        WHEN 0.6 * u(CAST(id AS STRING) || 't') + 0.4 * (1 - id / 400000) < 0.53 THEN 'Basic'
        WHEN 0.6 * u(CAST(id AS STRING) || 't') + 0.4 * (1 - id / 400000) < 0.732 THEN 'Silver'
        WHEN 0.6 * u(CAST(id AS STRING) || 't') + 0.4 * (1 - id / 400000) < 0.881 THEN 'Gold'

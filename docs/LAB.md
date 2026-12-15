@@ -448,7 +448,7 @@ with the expected answer:
 |---|---|
 | Which channel grows the fastest? | App, about +38% |
 | Did the Home Mega Sale pay off? | No: revenue went up, but the margin turned negative |
-| Is Fashion returned more online than in stores? | Yes, about 19% against 6% |
+| Is Fashion returned more online than in stores? | Yes, about 18% against 6% |
 | What is out of stock in Recife? | Electronics, from June 2026 |
 | Why did NPS drop in Q3 2026? | Online orders delivered to the South, about Delivery |
 | At what time of day do people buy in the physical stores? | Mostly in the afternoon, with a peak around 15h to 16h, marked **exploratory**: no metric has the time of sale, so the analyst asked the data agent. This one takes a minute or two. |
