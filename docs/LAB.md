@@ -134,12 +134,15 @@ gcloud services enable \
   cloudaicompanion.googleapis.com \
   aiplatform.googleapis.com \
   cloudresourcemanager.googleapis.com \
-  datalineage.googleapis.com
+  datalineage.googleapis.com \
+  run.googleapis.com \
+  cloudbuild.googleapis.com \
+  artifactregistry.googleapis.com
 gcloud services list --enabled --format='value(config.name)' \
-  | grep -E 'bigquery.googleapis|dataplex|geminidataanalytics|cloudaicompanion|aiplatform|cloudresourcemanager|datalineage' | sort
+  | grep -E 'bigquery.googleapis|dataplex|geminidataanalytics|cloudaicompanion|aiplatform|cloudresourcemanager|datalineage|^run\.|cloudbuild|artifactregistry' | sort
 ```
 
-**Check:** seven lines, one per API. It can take a minute or two. A newly
+**Check:** ten lines, one per API. It can take a minute or two. A newly
 enabled API can answer `403` for a few minutes: if a later task fails with
 `403` right after this one, wait 2 minutes and run it again.
 
@@ -152,6 +155,7 @@ enabled API can answer `403` for a few minutes: if a later task fails with
 | `aiplatform` | Gemini on Vertex AI, for the app's agents |
 | `cloudresourcemanager` | the project number, which catalog names use |
 | `datalineage` | records which query built each table; it must be on a few minutes before the build (Task 9), or the build is not recorded |
+| `run`, `cloudbuild`, `artifactregistry` | the deploy in Part 6: Cloud Build builds the container, Artifact Registry stores it, Cloud Run runs it |
 
 ### Task 4. Check your roles
 
@@ -573,21 +577,20 @@ service: Cloud Build turns the repository into a container (the `Dockerfile`),
 and Cloud Run runs it with its own service account, which only has the
 roles the app needs.
 
-### Task 18. Turn on the deploy APIs and pick a region
+### Task 18. Pick a region
 
-⏱ about 2 min · commands: a few seconds (a new project: about 1 min)
+⏱ about 1 min · commands: a few seconds
+
+The deploy APIs are already on (Task 3).
 
 ```bash
 source ~/mirante.env
 grep -q 'REGION=' ~/mirante.env || echo 'export REGION=us-central1' >> ~/mirante.env
 source ~/mirante.env
-gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
-gcloud services list --enabled --format='value(config.name)' | grep -E '^(run|cloudbuild|artifactregistry)\.' | sort
+echo "region $REGION"
 ```
 
-**Check:** three lines: `artifactregistry.googleapis.com`,
-`cloudbuild.googleapis.com` and `run.googleapis.com`. The region is
-`us-central1`, next to the `US` dataset.
+**Check:** it prints `region us-central1`, next to the `US` dataset.
 
 ### Task 19. Create the service accounts
 
