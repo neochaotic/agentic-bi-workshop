@@ -38,7 +38,7 @@ before Part 4 if you can.
 It takes about **70 minutes** at a relaxed pace. The setup that teaches
 nothing by itself (the APIs, the tools, the packages, the web build, the
 service accounts and a first Cloud Run deploy) runs as a **warm-up** in the
-background from Task 3 on, about 8 to 12 minutes, while you follow the
+background from Task 3 on, about 4 to 6 minutes, while you follow the
 explanations. The warehouse, the glossary and the data agent you build
 yourself, in Parts 3 and 4. Each task that uses a warm-up step shows the
 command to run that step yourself (⚠️), in case it failed.
@@ -146,7 +146,7 @@ billing account: ask your instructor, or link one in the console (**Billing** �
 
 ### Task 3. Start the warm-up
 
-⏱ about 2 min · commands: about 20 s; the warm-up then runs 8 to 12 min in the background
+⏱ about 2 min · commands: about 20 s; the warm-up then runs 4 to 6 min in the background
 
 This block gets the code and starts the **warm-up**: a script
 (`scripts/warmup.sh`) that does, in the background, the slow setup you do not
