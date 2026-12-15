@@ -20,5 +20,8 @@ COPY dashboards ./dashboards
 COPY warehouse ./warehouse
 RUN uv sync --frozen --no-dev
 COPY --from=web /web/dist ./web/dist
+# run as a user without root; it may only write dashboards (drafts and publish)
+RUN useradd --uid 10001 --create-home mirante && chown -R mirante dashboards
+USER mirante
 ENV PORT=8080 PATH="/app/.venv/bin:$PATH"
 CMD ["mirante", "--host", "0.0.0.0"]

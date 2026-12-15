@@ -596,10 +596,19 @@ grant() {  # grant <account> <role>, retried while the account settles
   echo "FAILED  $2"
 }
 grant "$BUILD_SA" roles/run.builder
-for ROLE in roles/bigquery.dataViewer roles/bigquery.jobUser roles/geminidataanalytics.dataAgentUser \
+for ROLE in roles/bigquery.jobUser roles/geminidataanalytics.dataAgentUser \
             roles/cloudaicompanion.user roles/aiplatform.user; do
   grant "$RUN_SA" "$ROLE"
 done
+# read access to the warehouse dataset only, not to every dataset in the project
+GRANTED=""
+for i in 1 2 3 4 5; do
+  bq query --project_id="$PROJECT_ID" --use_legacy_sql=false --quiet \
+    "GRANT \`roles/bigquery.dataViewer\` ON SCHEMA \`$PROJECT_ID.$MIRANTE_DATASET\` TO 'serviceAccount:$RUN_SA'" \
+    >/dev/null 2>&1 && GRANTED=1 && break
+  sleep 10
+done
+[ -n "$GRANTED" ] && echo "ok  bigquery.dataViewer on $MIRANTE_DATASET" || echo "FAILED  bigquery.dataViewer on $MIRANTE_DATASET"
 ```
 
 **Check:** six lines that start with `ok`, none with `FAILED`.
@@ -607,7 +616,7 @@ done
 | Account | Role | Why |
 |---|---|---|
 | mirante-build | `run.builder` | build the container and store it in Artifact Registry |
-| mirante-run | `bigquery.dataViewer` | read the warehouse |
+| mirante-run | `bigquery.dataViewer`, on the dataset only | read the warehouse, and nothing else in the project |
 | mirante-run | `bigquery.jobUser` | run queries |
 | mirante-run | `geminidataanalytics.dataAgentUser` | chat with the data agent |
 | mirante-run | `cloudaicompanion.user` | Gemini for Google Cloud, which the data agent runs on |
@@ -703,18 +712,19 @@ categories, glossary and dataset, and the last line says `dataset deleted`.
 Many lines `related ...: not found` are expected: deleting a term already
 removes its links to related terms.
 
-Cloud Build also left the uploaded source in a Cloud Storage bucket, a few
-MB. It is only in this project; to delete it too:
+`gcloud run deploy --source` also left the uploaded source in a Cloud Storage
+bucket, a few MB. To delete it too (only the buckets the deploy created, named
+after your project):
 
 ```bash
 source ~/mirante.env
-gcloud storage buckets list --format='value(name)' | grep -E 'run-sources|cloudbuild'
-for B in $(gcloud storage buckets list --format='value(name)' | grep -E 'run-sources|cloudbuild'); do
-  gcloud storage rm -r "gs://$B" --quiet
+for B in "run-sources-$PROJECT_ID-$REGION" "${PROJECT_ID}_cloudbuild"; do
+  gcloud storage buckets describe "gs://$B" >/dev/null 2>&1 && gcloud storage rm -r "gs://$B" --quiet
 done
+gcloud storage buckets list --format='value(name)' | grep -E "^(run-sources-$PROJECT_ID|${PROJECT_ID}_cloudbuild)" || echo "buckets deleted"
 ```
 
-**Check:** the second listing (run the `list` line again) prints nothing.
+**Check:** the last line says `buckets deleted`.
 
 🔹 **Optional:** if you created a project only for this lab, you can delete
 the whole project too: `gcloud projects delete "$PROJECT_ID"`. To use Cloud

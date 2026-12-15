@@ -1,0 +1,15 @@
+# What a local docker build does not send (Cloud Run uses .gcloudignore)
+.git
+.gitignore
+.venv/
+web/node_modules/
+web/dist/
+dashboards/drafts/
+adk/
+tests/
+docs/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+.workshop.env
+.env
