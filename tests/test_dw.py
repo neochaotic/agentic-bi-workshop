@@ -1,7 +1,9 @@
 import re
 from pathlib import Path
 
+import pytest
 import yaml
+from google.api_core.exceptions import NotFound, PermissionDenied
 
 from mirante import dw
 
@@ -156,3 +158,29 @@ def test_glossary_examples_do_not_give_away_the_stories():
 def test_every_domain_has_an_owner_and_no_email():
     for cid, c in dw.glossary()["categories"].items():
         assert c["owner"] and "@" not in c["owner"], cid
+
+
+class SlowCatalog:
+    """Answers like Knowledge Catalog while it registers a new glossary."""
+
+    def __init__(self, answers: dict[str, list[Exception]]):
+        self.answers, self.written = answers, []
+
+    def update_entry(self, request):
+        name = request.entry.name
+        if self.answers.get(name):
+            raise self.answers[name].pop(0)
+        self.written.append(name)
+
+
+def test_overviews_wait_for_entries_the_catalog_has_not_registered_yet(capsys):
+    catalog = SlowCatalog({"a": [PermissionDenied("or it may not exist"), NotFound("no entry")]})
+    dw._set_when_registered(catalog, [("a", {}), ("b", {})], pause=0)
+    assert catalog.written == ["b", "a"]  # what worked is not written twice
+    assert capsys.readouterr().err.count("register 1 new entries") == 2
+
+
+def test_overviews_stop_waiting_with_a_plain_message():
+    catalog = SlowCatalog({"a": [PermissionDenied("or it may not exist")]})
+    with pytest.raises(SystemExit, match="Run this command again"):
+        dw._set_when_registered(catalog, [("a", {})], wait=0, pause=0)
