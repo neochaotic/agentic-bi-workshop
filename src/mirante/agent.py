@@ -7,7 +7,7 @@
   that every chart compiles, and saves them as drafts for a person to publish.
   The analyst calls it when someone asks for a dashboard.
 - `explorer`: talks to the BigQuery data agent through ADK's own DataAgentToolset.
-  The "BigQuery data agent" engine in the chat runs it directly.
+  The API runs it directly with `engine: "bigquery"`; the chat does not.
 
 The tools write what they ran into the session state (`queries`), so every answer
 can show its SQL.
@@ -351,7 +351,7 @@ class Agents:
         self._recent: OrderedDict[tuple[str, str], None] = OrderedDict()
         self.runners = {"semantic": self._runner(self._app(APP, self.analyst))}
         if explorer is not None:
-            # the chat's "BigQuery data agent" engine talks to its own explorer, as a root agent
+            # the API's "bigquery" engine talks to its own explorer, as a root agent
             self.explorer = explorer()
             self.runners["bigquery"] = self._runner(self._app(APP + "_explorer", self.explorer))
 
