@@ -733,7 +733,8 @@ these settings:
   else spends your Gemini and BigQuery budget.
 * `--max-instances 1`: chats and dashboard drafts live in the app's memory and
   disk, so everyone must reach the same instance.
-* `--timeout 300`: an agent answer can take more than a minute.
+* `--timeout 600`: a dashboard can take more than two minutes, and the app tries
+  again when the model does not answer.
 
 The data agent did not exist yet at that point, so this block adds it to the
 service: a new revision with one more setting, without building again.

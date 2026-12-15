@@ -400,3 +400,40 @@ async def test_two_questions_at_once_in_one_chat_keep_their_own_sources(catalog)
     first, second = await asyncio.gather(agents.ask("a", session_id="c1"), agents.ask("b", session_id="c1"))
     assert [q.columns for q in first.queries] == [["category", "net_revenue"]]
     assert [q.columns for q in second.queries] == [["channel", "orders"]]
+
+
+async def test_a_model_call_that_never_comes_back_is_tried_again(catalog, monkeypatch):
+    """Through the real SDK: the first call hangs, the second one answers."""
+    import asyncio
+
+    from mirante import agent
+
+    calls = []
+
+    async def server(reader, writer):
+        head = await reader.readuntil(b"\r\n\r\n")
+        size = int(
+            next(h.split(b":")[1] for h in head.split(b"\r\n") if h.lower().startswith(b"content-length"))
+        )
+        await reader.readexactly(size)
+        calls.append(1)
+        if len(calls) == 1:
+            await asyncio.sleep(5)
+        body = (
+            b'{"candidates":[{"content":{"role":"model","parts":[{"text":"back"}]},"finishReason":"STOP"}]}'
+        )
+        writer.write(
+            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n"
+            + f"Content-Length: {len(body)}\r\n\r\n".encode()
+            + body
+        )
+        writer.close()
+
+    srv = await asyncio.start_server(server, "127.0.0.1", 0)
+    monkeypatch.setattr(agent, "MODEL_TIMEOUT_MS", 300)
+    monkeypatch.setenv("GOOGLE_GENAI_USE_VERTEXAI", "false")
+    monkeypatch.setenv("GOOGLE_API_KEY", "test")
+    monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", f"http://127.0.0.1:{srv.sockets[0].getsockname()[1]}")
+    answer = await asyncio.wait_for(Agents("gemini-test", catalog).ask("hi"), 15)
+    assert answer.text == "back" and len(calls) == 2
+    srv.close()

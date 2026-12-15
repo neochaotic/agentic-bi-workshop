@@ -105,7 +105,7 @@ do_deploy() {
     --build-service-account "projects/$PROJECT_ID/serviceAccounts/$BUILD_SA" \
     --service-account "$RUN_SA" \
     --no-allow-unauthenticated \
-    --max-instances 1 --memory 1Gi --cpu 1 --timeout 300 \
+    --max-instances 1 --memory 1Gi --cpu 1 --timeout 600 \
     --set-env-vars "GOOGLE_CLOUD_PROJECT=$PROJECT_ID,MIRANTE_DATASET=$MIRANTE_DATASET,GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_LOCATION=global,MIRANTE_AGENT_MODEL=$MIRANTE_AGENT_MODEL${MIRANTE_DATA_AGENT:+,MIRANTE_DATA_AGENT=$MIRANTE_DATA_AGENT}"
 }
 

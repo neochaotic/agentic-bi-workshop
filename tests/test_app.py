@@ -259,4 +259,4 @@ async def test_a_new_question_drops_the_one_that_lost_its_connection(catalog):
         assert "other" in (await send("other", "c2")).text and not dropped  # another chat is left alone
         assert "again" in (await send("again", "c1")).text
         assert dropped == ["stuck"]
-        stuck.cancel()
+        assert "newer question" in (await asyncio.wait_for(stuck, 2)).text  # its stream closes too

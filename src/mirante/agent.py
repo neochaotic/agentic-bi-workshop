@@ -45,6 +45,8 @@ log = logging.getLogger("mirante")
 PROMPT = files("mirante").joinpath("prompt.md").read_text()
 EXPLORER_PROMPT = files("mirante").joinpath("explorer.md").read_text()
 DESIGNER_PROMPT = files("mirante").joinpath("designer.md").read_text()
+MODEL_TIMEOUT_MS = 40_000  # one model call; then it is tried again
+DESIGNER_TIMEOUT_MS = 90_000  # writing a whole dashboard takes up to about 70 s
 MAX_STEPS = 10  # model calls per agent and question; the last one must answer
 MAX_ROWS_TO_MODEL = 200  # rows a tool hands the model; the chat still shows the SQL
 MAX_SESSIONS = 300  # chats kept in memory; the oldest are dropped first
@@ -317,6 +319,16 @@ def answer_on_last_step(callback_context: Any, llm_request: Any) -> None:
         )
 
 
+def gemini(name: str, timeout_ms: int) -> Gemini:
+    """A class asks many questions at once: retry rate limits, brief network errors
+    and a call that never comes back."""
+    return Gemini(
+        model=name,
+        retry_options=types.HttpRetryOptions(attempts=4, initial_delay=1.0),
+        client_kwargs={"http_options": types.HttpOptions(timeout=timeout_ms)},
+    )
+
+
 class Agents:
     """Builds the ADK agents and runs one question in a session."""
 
@@ -331,9 +343,10 @@ class Agents:
         knowledge: Knowledge | None = None,
     ):
         self.model_name = model if isinstance(model, str) else model.model
+        designer_model = model
         if isinstance(model, str):
-            # a class asks many questions at once: retry rate limits and brief network errors
-            model = Gemini(model=model, retry_options=types.HttpRetryOptions(attempts=4, initial_delay=1.0))
+            designer_model = gemini(model, DESIGNER_TIMEOUT_MS)
+            model = gemini(model, MODEL_TIMEOUT_MS)
         self.catalog = catalog
         # explorer and designer are single-turn sub-agents: ADK exposes each as a
         # tool of the analyst and runs it inline, in the analyst's session.
@@ -364,7 +377,7 @@ class Agents:
         if drafts is not None:
             self.designer = LlmAgent(
                 name="designer",
-                model=model,
+                model=designer_model,
                 mode="single_turn",
                 description="Writes a new dashboard from a request, checks that every chart compiles, and saves "
                 "it as a draft that a person publishes. Use it when someone asks for a dashboard or a chart page.",

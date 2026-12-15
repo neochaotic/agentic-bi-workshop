@@ -230,6 +230,9 @@ def create_app(
             try:
                 answer = await run(body, context, on_step=lambda step: queue.put_nowait(("step", step)))
                 queue.put_nowait(("answer", answer.model_dump(mode="json")))
+            except asyncio.CancelledError:  # a newer question took its place: close this stream too
+                queue.put_nowait(("error", {"detail": "A newer question took its place."}))
+                raise
             except HTTPException as e:
                 queue.put_nowait(("error", {"detail": e.detail}))
             except Exception as e:  # noqa: BLE001
